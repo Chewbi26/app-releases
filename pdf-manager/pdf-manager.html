@@ -389,6 +389,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(-1)" title="Reduire">&minus;</button>
+    <span id="mgr-v-zoom" class="small text-body-secondary" style="min-width:2.8rem;text-align:center">100%</span>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(1)" title="Agrandir">+</button>
     <button type="button" class="btn btn-sm btn-primary" onclick="mgrCloseViewer()">Fermer</button>
   </div>
@@ -1962,6 +1963,7 @@ function mgrVSize(){
   if(!img.naturalWidth)return;
   var bw=body.clientWidth-24,bh=body.clientHeight-80,r=img.naturalHeight/img.naturalWidth;
   img.style.width=Math.max(60,Math.min(bw,bh/r)*mgrV.z)+'px';
+  document.getElementById('mgr-v-zoom').textContent=Math.round(mgrV.z*100)+'%';
   mgrVDraw();
 }
 function mgrVZoom(d){mgrV.z=d===0?1:Math.max(.25,Math.min(5,mgrV.z*(d>0?1.25:.8)));mgrVSize();}
@@ -2135,7 +2137,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.11';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.12';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
