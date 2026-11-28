@@ -99,7 +99,16 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .pg-card:active{cursor:grabbing;}
 .pg-card:hover{border-color:var(--bs-primary);transform:translateY(-3px);box-shadow:0 8px 24px rgba(79,70,229,.22);}
 .pg-card.dragging{opacity:.35;border-color:var(--bs-info);transform:scale(.97);}
-.pg-card.dt{border-color:var(--bs-success);box-shadow:0 0 0 3px rgba(16,185,129,.2);}
+.pg-card.sel{border-color:var(--bs-primary);box-shadow:0 0 0 3px rgba(13,110,253,.25);}
+#mgr-main{display:flex;gap:18px;align-items:flex-start;}
+#pages-grid{position:relative;flex:1;min-width:0;}
+#mgr-line{position:absolute;width:4px;background:var(--bs-success);border-radius:2px;pointer-events:none;display:none;z-index:5;}
+#mgr-prev{width:340px;flex-shrink:0;position:sticky;top:16px;border:1px solid var(--bs-border-color);border-radius:10px;
+  background:var(--bs-tertiary-bg);padding:10px;}
+#mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;min-height:200px;overflow:hidden;}
+#mgr-prev-img{max-width:100%;max-height:calc(100vh - 170px);display:none;}
+#mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
+@media (max-width:900px){#mgr-prev{display:none;}}
 .pg-thumb{width:100%;aspect-ratio:.707;background:var(--bs-body-bg);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
 .pg-thumb img{width:100%;height:100%;object-fit:contain;}
 .pg-ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s;font-size:1.5rem;}
@@ -150,6 +159,13 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       + Ajouter PDF
     </button>
     <input type="file" id="mgr-fi" accept=".pdf" multiple style="display:none">
+    <div class="btn-group btn-group-sm" id="mgr-extract" style="display:none">
+      <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="Un fichier par page">Extraire</button>
+      <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="#" onclick="mgrExtract('jpg');return false">Chaque page en JPG</a></li>
+        <li><a class="dropdown-item" href="#" onclick="mgrExtract('pdf');return false">Chaque page en PDF</a></li>
+      </ul>
+    </div>
     <button class="btn btn-sm btn-outline-secondary" id="mgr-reset-btn" style="display:none" onclick="mgrReset()">
       Vider
     </button>
@@ -280,9 +296,15 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         </div>
       </div>
       <div id="mgr-pages" style="display:none">
-        <div id="mgr-hint">Glissez les vignettes pour reorganiser - utilisez la croix pour supprimer une page</div>
+        <div id="mgr-hint">Glissez les vignettes (un trait indique la position) pour reorganiser - clic = apercu fixe - utilisez la croix pour supprimer une page</div>
         <div id="mgr-strip">+ Ajouter d'autres fichiers PDF (clic ou glisser-deposer)</div>
-        <div id="pages-grid"></div>
+        <div id="mgr-main">
+          <div id="pages-grid"><div id="mgr-line"></div></div>
+          <div id="mgr-prev">
+            <div id="mgr-prev-box"><img id="mgr-prev-img" alt="Apercu de la page"><span id="mgr-prev-ph" class="small text-body-secondary p-3 text-center">Survolez une page pour l'apercevoir, cliquez pour la garder affichee</span></div>
+            <div id="mgr-prev-cap"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -1540,7 +1562,7 @@ function processPageAnns(doc, ps, pa, fonts, FMAP) {
   return chain;
 }
 
-var mgrPages=[],mgrCtr=0,mgrDrag=null;
+var mgrPages=[],mgrCtr=0,mgrDrag=null,mgrSel=null,mgrHover=null,mgrPjs={},mgrPrevTok=0,mgrPrevTimer=null,mgrDrop=null;
 
 function mgrInit(){
   var fi=document.getElementById('mgr-fi');
@@ -1583,6 +1605,7 @@ function mgrLoadPDF(file){
     return PDFLib.PDFDocument.load(raw.slice(0)).then(function(pdfDoc){
       var n = pdfDoc.getPageCount();
       return pdfjsLib.getDocument({data:raw.slice(0)}).promise.then(function(pjsDoc){
+        mgrPjs[id]=pjsDoc;
         var chain = Promise.resolve();
         var loop = function(i) {
           if (i>=n) return Promise.resolve();
@@ -1614,30 +1637,108 @@ function mgrRenderUI(){
   document.getElementById('mgr-strip').classList.toggle('show',n>0);
   document.getElementById('mgr-hint').classList.toggle('show',n>0);
   document.getElementById('mgr-reset-btn').style.display=n?'':'none';
-  grid.innerHTML='';
+  document.getElementById('mgr-extract').style.display=n?'':'none';
+  if(mgrSel&&!mgrPages.some(function(x){return x.id===mgrSel;}))mgrSel=null;
+  var line=document.getElementById('mgr-line');
+  grid.innerHTML='';grid.appendChild(line);line.style.display='none';mgrDrop=null;
   mgrPages.forEach(function(p,i){
     var card=document.createElement('div');
-    card.className='pg-card';card.draggable=true;card.dataset.id=p.id;
+    card.className='pg-card'+(p.id===mgrSel?' sel':'');card.draggable=true;card.dataset.id=p.id;
     card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy"><div class="pg-ov">::</div></div>'+
       '<div class="pg-meta"><span class="pg-num">'+(i+1)+'</span><span class="pg-src" title="'+p.name+'">'+p.name+'</span>'+
       '<button class="pg-del" title="Supprimer">X</button></div>';
     card.querySelector('.pg-del').addEventListener('click',function(e){
       e.stopPropagation();mgrPages=mgrPages.filter(function(x){return x.id!==p.id;});mgrRenderUI();refreshExportBtn();
     });
-    card.addEventListener('dragstart',function(e){mgrDrag=p.id;card.classList.add('dragging');e.dataTransfer.effectAllowed='move';});
-    card.addEventListener('dragend',function(){card.classList.remove('dragging');});
-    card.addEventListener('dragover',function(e){e.preventDefault();card.classList.add('dt');});
-    card.addEventListener('dragleave',function(){card.classList.remove('dt');});
+    card.addEventListener('click',function(){mgrSel=(mgrSel===p.id?null:p.id);mgrHover=null;
+      var cs=document.querySelectorAll('#pages-grid .pg-card');
+      for(var q=0;q<cs.length;q++)cs[q].classList.toggle('sel',cs[q].dataset.id===mgrSel);
+      mgrShowPrev(mgrSel||p.id);});
+    card.addEventListener('mouseenter',function(){mgrHover=p.id;clearTimeout(mgrPrevTimer);mgrPrevTimer=setTimeout(function(){mgrShowPrev(p.id);},120);});
+    card.addEventListener('mouseleave',function(){mgrHover=null;clearTimeout(mgrPrevTimer);mgrPrevTimer=setTimeout(function(){if(!mgrHover)mgrShowPrev(mgrSel);},200);});
+    card.addEventListener('dragstart',function(e){mgrDrag=p.id;card.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',p.id);}catch(x){}});
+    card.addEventListener('dragend',function(){card.classList.remove('dragging');mgrDrag=null;mgrHideLine();});
+    card.addEventListener('dragover',function(e){
+      if(!mgrDrag)return;
+      e.preventDefault();
+      var r=card.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;
+      mgrDrop={id:p.id,after:after};mgrShowLine(card,after);
+    });
     card.addEventListener('drop',function(e){
-      e.preventDefault();card.classList.remove('dt');
-      if(mgrDrag&&mgrDrag!==p.id){
-        var si=-1, ti=-1;
-        for (var k=0;k<mgrPages.length;k++){ if(mgrPages[k].id===mgrDrag) si=k; if(mgrPages[k].id===p.id) ti=k; }
-        if(si>-1&&ti>-1){var m=mgrPages.splice(si,1)[0];mgrPages.splice(ti,0,m);mgrRenderUI();}
-      }
+      if(!mgrDrag)return;
+      e.preventDefault();e.stopPropagation();
+      var d=mgrDrop;mgrHideLine();
+      if(!d)return;
+      var si=-1,ti=-1;
+      for(var k=0;k<mgrPages.length;k++){if(mgrPages[k].id===mgrDrag)si=k;if(mgrPages[k].id===d.id)ti=k;}
+      if(si<0||ti<0)return;
+      var ins=ti+(d.after?1:0);
+      if(si<ins)ins--;
+      if(ins===si)return;
+      var m=mgrPages.splice(si,1)[0];mgrPages.splice(ins,0,m);mgrRenderUI();
     });
     grid.appendChild(card);
   });
+  mgrShowPrev(mgrSel);
+}
+function mgrShowLine(card,after){
+  var line=document.getElementById('mgr-line');
+  line.style.left=((after?card.offsetLeft+card.offsetWidth+5:card.offsetLeft-9))+'px';
+  line.style.top=card.offsetTop+'px';line.style.height=card.offsetHeight+'px';line.style.display='block';
+}
+function mgrHideLine(){document.getElementById('mgr-line').style.display='none';mgrDrop=null;}
+function mgrPage(id){for(var i=0;i<mgrPages.length;i++)if(mgrPages[i].id===id)return {p:mgrPages[i],n:i+1};return null;}
+function mgrRenderPage(p,width,mime){
+  return mgrPjs[p.docId].getPage(p.idx+1).then(function(page){
+    var vp=page.getViewport({scale:1}),v2=page.getViewport({scale:width/vp.width});
+    var c=document.createElement('canvas');c.width=Math.round(v2.width);c.height=Math.round(v2.height);
+    var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    return page.render({canvasContext:ctx,viewport:v2}).promise.then(function(){return c.toDataURL(mime||'image/jpeg',.92);});
+  });
+}
+function mgrShowPrev(id){
+  var img=document.getElementById('mgr-prev-img'),ph=document.getElementById('mgr-prev-ph'),cap=document.getElementById('mgr-prev-cap');
+  var f=id?mgrPage(id):null,tok=++mgrPrevTok;
+  if(!f){img.style.display='none';ph.style.display='';cap.textContent='';return;}
+  cap.textContent='Page '+f.n+' - '+f.p.name+(f.p.id===mgrSel?' (fixe)':'');
+  if(f.p.big){img.src=f.p.big;img.style.display='block';ph.style.display='none';return;}
+  img.src=f.p.thumb;img.style.display='block';ph.style.display='none';
+  mgrRenderPage(f.p,900).then(function(u){f.p.big=u;if(tok===mgrPrevTok){img.src=u;}}).catch(function(){});
+}
+function mgrSave(blob,name){
+  var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url);},4000);
+}
+function mgrExtract(fmt){
+  if(!mgrPages.length)return;
+  /* le sélecteur de dossier doit être ouvert dans le geste de clic, avant les calculs */
+  var dirP=window.showDirectoryPicker?window.showDirectoryPicker({id:'pdf-manager-extract',mode:'readwrite'}):Promise.resolve(null);
+  dirP.then(function(dir){
+    toast('Extraction de '+mgrPages.length+' page(s)...');
+    var cache={},w=Math.max(2,String(mgrPages.length).length),n=0;
+    var out=function(name,blob){
+      if(dir)return dir.getFileHandle(name,{create:true}).then(function(h){return h.createWritable();}).then(function(wr){return wr.write(blob).then(function(){return wr.close();});});
+      mgrSave(blob,name);return new Promise(function(r){setTimeout(r,250);});
+    };
+    var chain=Promise.resolve();
+    mgrPages.forEach(function(p,i){
+      chain=chain.then(function(){
+        var base=(cleanName(p.name,60)||'document')+'_p'+('0000'+(i+1)).slice(-w);
+        if(fmt==='jpg')return mgrRenderPage(p,1800,'image/jpeg').then(function(u){
+          var bin=atob(u.split(',')[1]),a=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);
+          return out(base+'.jpg',new Blob([a],{type:'image/jpeg'}));
+        }).then(function(){n++;});
+        var lp=cache[p.docId]?Promise.resolve(cache[p.docId]):PDFLib.PDFDocument.load(p.bytes.slice(0)).then(function(d){cache[p.docId]=d;return d;});
+        return lp.then(function(src){
+          return PDFLib.PDFDocument.create().then(function(o){
+            return o.copyPages(src,[p.idx]).then(function(cp){o.addPage(cp[0]);return o.save();});
+          });
+        }).then(function(bytes){return out(base+'.pdf',new Blob([bytes],{type:'application/pdf'}));}).then(function(){n++;});
+      });
+    });
+    return chain.then(function(){toast(n+' fichier(s) extrait(s).','success');});
+  }).catch(function(e){ if(e&&e.name==='AbortError'){toast('Extraction annulee.');return;} toast('Erreur : '+(e&&e.message),'danger'); });
 }
 function mgrExport(){
   if(!mgrPages.length)return;
@@ -1667,7 +1768,7 @@ function mgrExport(){
 }
 function mgrReset(){
   showConfirm('Vider toutes les pages ?','Cette action supprimera toutes les vignettes chargees.',function(){
-    mgrPages=[];mgrCtr=0;mgrRenderUI();refreshExportBtn();
+    mgrPages=[];mgrCtr=0;mgrPjs={};mgrSel=null;mgrShowPrev(null);mgrRenderUI();refreshExportBtn();
     toast('Toutes les pages ont ete supprimees.','success');
   });
 }
@@ -1708,7 +1809,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.6';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.1.0';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
