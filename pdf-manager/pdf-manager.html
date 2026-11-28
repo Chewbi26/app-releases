@@ -178,14 +178,10 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         Image
       </button>
       <input type="file" id="img-fi" accept="image/*" style="display:none">
-      <button id="btn-t-sig" class="btn btn-outline-secondary" onclick="openSigDraw()" title="Dessiner une signature">
-        Signer
+      <button id="btn-t-sig" class="btn btn-outline-secondary" onclick="openSigDraw()" title="Signatures : dessiner une signature ou choisir dans le coffre">
+        Signatures
       </button>
     </div>
-
-    <button class="btn btn-sm btn-outline-secondary flex-shrink-0" onclick="openVault()">
-      Coffre
-    </button>
 
     <div class="tb-sep"></div>
 
@@ -291,58 +287,56 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 <div class="modal fade" id="sigModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
   <div class="modal-dialog modal-xl"><div class="modal-content">
     <div class="modal-header py-2">
-      <h6 class="modal-title">Signature manuscrite</h6>
+      <h6 class="modal-title">Signatures</h6>
       <button type="button" class="btn-close" onclick="closeSigDraw()"></button>
     </div>
     <div class="modal-body">
-      <canvas id="sig-canvas" width="800" height="170"></canvas>
-      <div class="row g-2 mt-2 align-items-center">
-        <div class="col-auto d-flex align-items-center gap-2">
-          <label class="form-label mb-0 small text-muted">Encre</label>
-          <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000080" oninput="onSigColor(this.value)">
+      <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" id="sig-tab-vault" data-bs-toggle="tab" data-bs-target="#sig-pane-vault" type="button" role="tab">Coffre</button></li>
+        <li class="nav-item"><button class="nav-link" id="sig-tab-draw" data-bs-toggle="tab" data-bs-target="#sig-pane-draw" type="button" role="tab">Dessiner</button></li>
+      </ul>
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="sig-pane-vault" role="tabpanel">
+          <div id="vault-grid" class="vault-grid-c mb-3"></div>
+          <div class="d-flex align-items-center gap-2 pt-2 border-top">
+            <small class="text-muted me-auto" id="vault-hint-txt"></small>
+            <button class="btn btn-sm btn-outline-secondary" onclick="exportVaultJSON()">Export JSON</button>
+            <label class="btn btn-sm btn-outline-secondary mb-0">Import JSON
+              <input type="file" accept=".json" style="display:none" onchange="importVaultJSON(event)">
+            </label>
+          </div>
         </div>
-        <div class="col-auto d-flex align-items-center gap-2">
-          <label class="form-label mb-0 small text-muted">Epaisseur</label>
-          <input type="range" class="form-range" id="sig-width" min="0.5" max="10" step="0.5" value="2.5" oninput="onSigWidth(this.value)" style="width:120px">
-          <span id="sig-w-lbl" class="text-muted small" style="min-width:32px">2.5</span>
+        <div class="tab-pane fade" id="sig-pane-draw" role="tabpanel">
+          <canvas id="sig-canvas" width="800" height="170"></canvas>
+          <div class="row g-2 mt-2 align-items-center">
+            <div class="col-auto d-flex align-items-center gap-2">
+              <label class="form-label mb-0 small text-muted">Encre</label>
+              <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000080" oninput="onSigColor(this.value)">
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2">
+              <label class="form-label mb-0 small text-muted">Epaisseur</label>
+              <input type="range" class="form-range" id="sig-width" min="0.5" max="10" step="0.5" value="2.5" oninput="onSigWidth(this.value)" style="width:120px">
+              <span id="sig-w-lbl" class="text-muted small" style="min-width:32px">2.5</span>
+            </div>
+            <div class="col d-flex justify-content-end gap-2">
+              <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Effacer</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="toggleSigSave()">Vers coffre</button>
+              <button class="btn btn-sm btn-primary" onclick="confirmSig()">Utiliser</button>
+            </div>
+          </div>
+          <div id="sig-save-sec" class="border-top mt-3 pt-3" style="display:none">
+            <p class="small text-muted mb-2">Sauvegarder dans le coffre</p>
+            <div class="row g-2">
+              <div class="col"><input type="text" class="form-control form-control-sm" id="sig-save-name" placeholder="Nom..."></div>
+              <div class="col"><input type="password" class="form-control form-control-sm" id="sig-save-pw" placeholder="Mot de passe (optionnel)"></div>
+              <div class="col-auto"><button class="btn btn-sm btn-primary" onclick="saveToVault()">Confirmer</button></div>
+            </div>
+          </div>
         </div>
-      </div>
-      <div id="sig-save-sec" class="border-top mt-3 pt-3" style="display:none">
-        <p class="small text-muted mb-2">Sauvegarder dans le coffre</p>
-        <div class="row g-2">
-          <div class="col"><input type="text" class="form-control form-control-sm" id="sig-save-name" placeholder="Nom..."></div>
-          <div class="col"><input type="password" class="form-control form-control-sm" id="sig-save-pw" placeholder="Mot de passe (optionnel)"></div>
-          <div class="col-auto"><button class="btn btn-sm btn-primary" onclick="saveToVault()">Confirmer</button></div>
-        </div>
-      </div>
-    </div>
-    <div class="modal-footer py-2">
-      <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Effacer</button>
-      <button class="btn btn-sm btn-outline-secondary" onclick="toggleSigSave()">Vers coffre</button>
-      <button class="btn btn-sm btn-outline-secondary" onclick="closeSigDraw()">Annuler</button>
-      <button class="btn btn-sm btn-primary" onclick="confirmSig()">Utiliser</button>
-    </div>
-  </div></div>
-</div>
-
-<div class="modal fade" id="vaultModal" tabindex="-1">
-  <div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header py-2">
-      <h6 class="modal-title">Coffre de signatures</h6>
-      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-    </div>
-    <div class="modal-body">
-      <div id="vault-grid" class="vault-grid-c mb-3"></div>
-      <div class="d-flex align-items-center gap-2 pt-2 border-top">
-        <small class="text-muted me-auto" id="vault-hint-txt"></small>
-        <button class="btn btn-sm btn-outline-secondary" onclick="exportVaultJSON()">Export JSON</button>
-        <label class="btn btn-sm btn-outline-secondary mb-0">Import JSON
-          <input type="file" accept=".json" style="display:none" onchange="importVaultJSON(event)">
-        </label>
       </div>
     </div>
     <div class="modal-footer py-2">
-      <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
+      <button class="btn btn-sm btn-outline-secondary" onclick="closeSigDraw()">Fermer</button>
     </div>
   </div></div>
 </div>
@@ -403,10 +397,9 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-var bsSig, bsVault, bsUnlock, bsExport, bsConfirm;
+var bsSig, bsUnlock, bsExport, bsConfirm;
 document.addEventListener('DOMContentLoaded', function() {
   bsSig    = new bootstrap.Modal(document.getElementById('sigModal'),   {backdrop:'static',keyboard:false});
-  bsVault  = new bootstrap.Modal(document.getElementById('vaultModal'));
   bsUnlock = new bootstrap.Modal(document.getElementById('unlockModal'),{backdrop:'static'});
   bsExport = new bootstrap.Modal(document.getElementById('exportModal'));
   bsConfirm= new bootstrap.Modal(document.getElementById('confirmModal'),{backdrop:'static'});
@@ -506,7 +499,18 @@ function renderPage(n) {
     cv.width=vp.width; cv.height=vp.height;
     cv.style.width  = Math.round(vp.width /dpr)+'px';
     cv.style.height = Math.round(vp.height/dpr)+'px';
-    vps[n]={cw:Math.round(vp.width/dpr),ch:Math.round(vp.height/dpr)};
+    var ncw = Math.round(vp.width/dpr), nch = Math.round(vp.height/dpr), old = vps[n];
+    /* la fenêtre a changé de taille : la page est re-rendue à une autre échelle, les éléments suivent (sinon décalage à l'export) */
+    if (old && old.cw && old.cw !== ncw) {
+      var f = ncw/old.cw;
+      (anns[n]||[]).forEach(function(a){
+        a.x*=f; a.y*=f;
+        if (a.w!=null) a.w*=f; if (a.h!=null) a.h*=f;
+        if (a.type==='text') { a.size*=f; if (a.mw) a.mw*=f; }
+        if (a.type==='shape' && a.strokeWidth) a.strokeWidth*=f;
+      });
+    }
+    vps[n]={cw:ncw,ch:nch};
     return page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
   }).then(function(){ rebuildLayer(n); });
 }
@@ -655,6 +659,9 @@ function showInlineEditor(x, y, existingAnn) {
   if (existingAnn) ed.textContent = existingAnn.text;
 
   layer.appendChild(ed);
+  /* nouveau texte : le clic donne le coin inférieur gauche du champ (le champ s'élève au-dessus du clic) */
+  var by = null;
+  if (!existingAnn) { by = y; y = Math.max(0, by - ed.offsetHeight); ed.style.top = y+'px'; }
   ed.focus();
 
   if (existingAnn && ed.textContent) {
@@ -662,7 +669,7 @@ function showInlineEditor(x, y, existingAnn) {
     var s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
   }
 
-  activeEditor = {el:ed, existingAnn:existingAnn, x:x, y:y, font:font, size:size, color:color, bgEn:bgEn, bgCol:bgCol, bold:bold, italic:ital, underline:undl};
+  activeEditor = {el:ed, existingAnn:existingAnn, x:x, y:y, by:by, font:font, size:size, color:color, bgEn:bgEn, bgCol:bgCol, bold:bold, italic:ital, underline:undl};
 
   ed.addEventListener('keydown', function(e) {
     if (e.key==='Enter'&&!e.shiftKey){e.preventDefault();commitEditor(false);}
@@ -691,6 +698,7 @@ function applyEditorStyle() {
   ed.style.fontStyle  = activeEditor.italic ? 'italic' : 'normal';
   ed.style.textDecoration = activeEditor.underline ? 'underline' : 'none';
   ed.style.backgroundColor = activeEditor.bgEn ? activeEditor.bgCol : 'rgba(13,110,253,.09)';
+  if (activeEditor.by!=null) { activeEditor.y = Math.max(0, activeEditor.by - ed.offsetHeight); ed.style.top = activeEditor.y+'px'; }   /* le bas reste au point cliqué */
 }
 function refocusEditor() {
   if (!activeEditor) return;
@@ -1131,7 +1139,14 @@ sigCv.addEventListener('touchstart', function(e){e.preventDefault();sigDown=true
 sigCv.addEventListener('touchmove',  function(e){e.preventDefault();if(!sigDown)return;var p=getPos(e);sigCtx.lineTo(p.x,p.y);sigCtx.stroke();},{passive:false});
 sigCv.addEventListener('touchend',   function(){sigDown=false;});
 
-function openSigDraw(){clearSig();document.getElementById('sig-save-sec').style.display='none';bsSig.show();}
+function openSigDraw(){
+  clearSig();document.getElementById('sig-save-sec').style.display='none';
+  renderVaultGrid();
+  var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
+  document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
+  new bootstrap.Tab(document.getElementById(vaultEntries.length?'sig-tab-vault':'sig-tab-draw')).show();
+  bsSig.show();
+}
 function closeSigDraw(){bsSig.hide();setTool('select');}
 function toggleSigSave(){var s=document.getElementById('sig-save-sec');s.style.display=s.style.display==='none'?'block':'none';}
 function confirmSig(){
@@ -1179,17 +1194,11 @@ function saveToVault(){
     return entry;
   }) : Promise.resolve({id:Date.now(),name:name,locked:false,dataUrl:raw});
   p.then(function(entry){
-    vaultEntries.push(entry);saveVaultToStorage();
+    vaultEntries.push(entry);saveVaultToStorage();renderVaultGrid();
     document.getElementById('sig-save-sec').style.display='none';
     document.getElementById('sig-save-name').value='';document.getElementById('sig-save-pw').value='';
     toast('"'+name+'" sauvegardee dans le coffre');
   });
-}
-function openVault(){
-  renderVaultGrid();
-  var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
-  document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
-  bsVault.show();
 }
 function renderVaultGrid(){
   var g=document.getElementById('vault-grid');g.innerHTML='';
@@ -1209,7 +1218,7 @@ function handleVaultLoad(id){
   var e=null; for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===id) e=vaultEntries[i];
   if(!e)return;
   if(!e.locked){
-    pendingSig=e.dataUrl;bsVault.hide();activeTool='signature';
+    pendingSig=e.dataUrl;bsSig.hide();activeTool='signature';
     document.getElementById('btn-t-sig').classList.add('active');
     document.getElementById('btn-t-sel').classList.remove('active');
     updatePropBar('signature');
@@ -1225,7 +1234,7 @@ function unlockEntry(){
   var e=null; for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===pendingUnlockId) e=vaultEntries[i];
   if(!e)return;
   decryptStr(e,pw).then(function(dataUrl){
-    bsUnlock.hide();pendingSig=dataUrl;bsVault.hide();
+    bsUnlock.hide();pendingSig=dataUrl;bsSig.hide();
     activeTool='signature';
     document.getElementById('btn-t-sig').classList.add('active');
     document.getElementById('btn-t-sel').classList.remove('active');
@@ -1315,68 +1324,89 @@ function edExport(){
   }).catch(function(e){ toast('Erreur export : '+e.message,'danger'); console.error(e); });
 }
 
+/* Géométrie d'une page pour l'export : l'écran est affiché dans le repère (haut-gauche, y vers le bas) de la page
+   telle que pdf.js la montre (CropBox, rotation de la page comprises). geom.map(X,Y) donne le point correspondant
+   dans l'espace utilisateur du PDF ; geom.kx / geom.ky convertissent des pixels écran en points ; geom.rot est
+   l'angle (sens trigonométrique) à donner aux objets dessinés pour qu'ils apparaissent droits à l'affichage. */
+function pageGeom(pg, cw, ch) {
+  var box = pg.getCropBox ? pg.getCropBox() : pg.getMediaBox();
+  var rot = (((pg.getRotation().angle||0) % 360) + 360) % 360;
+  var swap = rot===90 || rot===270;
+  var dw = swap ? box.height : box.width, dh = swap ? box.width : box.height;
+  var kx = dw/cw, ky = dh/ch;
+  return {kx:kx, ky:ky, rot:rot, map:function(X, Y) {
+    var u = X*kx, v = Y*ky;
+    if (rot===90)  return {x:box.x+v,               y:box.y+u};
+    if (rot===180) return {x:box.x+box.width-u,     y:box.y+v};
+    if (rot===270) return {x:box.x+box.width-v,     y:box.y+box.height-u};
+    return {x:box.x+u, y:box.y+box.height-v};
+  }};
+}
+/* ascendante et descendante (px) de la police affichée à l'écran : pour placer la ligne de base comme le navigateur */
+function fontAscDesc(font, size, bold, italic) {
+  var FB = {Arial:[.905,.212], Helvetica:[.905,.212], TimesRoman:[.891,.216], Courier:[.833,.300]};
+  if (!measureCv) measureCv = document.createElement('canvas');
+  var ctx = measureCv.getContext('2d');
+  ctx.font = (italic?'italic ':'') + (bold?'bold ':'') + size + 'px ' + (FONTS[font]||FONTS.Arial);
+  var m = ctx.measureText('Mg');
+  if (m.fontBoundingBoxAscent > 0) return {asc:m.fontBoundingBoxAscent, desc:m.fontBoundingBoxDescent};
+  var f = FB[font]||FB.Arial; return {asc:f[0]*size, desc:f[1]*size};
+}
+
 function processPageAnns(doc, ps, pa, fonts, FMAP) {
-  var rgb = PDFLib.rgb;
+  var rgb = PDFLib.rgb, deg = PDFLib.degrees;
   var pn=parseInt(ps,10), pg=doc.getPages()[pn-1];
   if (!pg) return Promise.resolve();
-  var size = pg.getSize(), pW=size.width, pH=size.height;
   var cw, ch;
   if (vps[pn]) { cw=vps[pn].cw; ch=vps[pn].ch; }
-  else { cw=pW; ch=pH; }
-  var sx=pW/cw, sy=pH/ch;
+  else { var sz0=pg.getSize(); cw=sz0.width; ch=sz0.height; }
+  var G = pageGeom(pg, cw, ch), R = deg(G.rot), kx = G.kx, ky = G.ky, ks = (kx+ky)/2;
 
   var chain = Promise.resolve();
   pa.forEach(function(a) {
     chain = chain.then(function() {
-      var px=a.x*sx, py=pH-a.y*sy;
-
       if (a.type==='text') {
-        var sz=Math.max(5,a.size*sx), c=hexRgb(a.color);
-        var fam = FMAP[a.font]||'Helvetica';
+        /* à l'écran : cadre de 1 px + marge de 4 px autour du texte, hauteur de ligne 1,2, ligne de base selon la police */
+        var c=hexRgb(a.color), fam=FMAP[a.font]||'Helvetica';
         var font = pickFont(fonts, fam, a.bold, a.italic);
-        var tw = (a.mw || measureTextWidth(a.text,a.font,a.size,a.bold,a.italic)) * sx;
+        var tw = a.mw || measureTextWidth(a.text,a.font,a.size,a.bold,a.italic);       /* px écran */
+        var lh = a.size*1.2, fm = fontAscDesc(a.font, a.size, a.bold, a.italic);
+        var baseY = a.y + 3 + (lh-(fm.asc+fm.desc))/2 + fm.asc;                          /* ligne de base, px écran */
         if (a.bgEnabled) {
-          var padX=4*sx, padY=2*sy;
-          var bc=hexRgb(a.bgColor||'#ffffff');
-          var rectBottom = py - sz*1.2 - padY;
-          var rectTop    = py + padY;
-          pg.drawRectangle({
-            x: px-padX, y: rectBottom, width: tw+padX*2, height: rectTop-rectBottom,
-            color: rgb(bc.r/255,bc.g/255,bc.b/255),
-            opacity: 1
-          });
+          var bc=hexRgb(a.bgColor||'#ffffff'), o=G.map(a.x, a.y+lh+6);                  /* coin bas-gauche du cadre */
+          var wRot = G.rot===90||G.rot===270;
+          pg.drawRectangle({x:o.x, y:o.y, width:(tw+10)*kx, height:(lh+6)*ky,
+            rotate:R, color:rgb(bc.r/255,bc.g/255,bc.b/255), opacity:1});
         }
-        pg.drawText(a.text,{x:px,y:py-sz,size:sz,font:font,color:rgb(c.r/255,c.g/255,c.b/255)});
+        var t0 = G.map(a.x+5, baseY);
+        pg.drawText(a.text,{x:t0.x, y:t0.y, size:a.size*ks, font:font, rotate:R, color:rgb(c.r/255,c.g/255,c.b/255)});
         if (a.underline) {
-          var uc=hexRgb(a.color);
-          pg.drawLine({
-            start:{x:px,y:py-sz-sz*0.08}, end:{x:px+tw,y:py-sz-sz*0.08},
-            thickness: Math.max(0.5, sz*0.05), color: rgb(uc.r/255,uc.g/255,uc.b/255)
-          });
+          var uy = baseY + a.size*0.08, s1 = G.map(a.x+5, uy), s2 = G.map(a.x+5+tw, uy);
+          pg.drawLine({start:s1, end:s2, thickness:Math.max(0.5, a.size*ks*0.05), color:rgb(c.r/255,c.g/255,c.b/255)});
         }
         return null;
       } else if (a.type==='signature' || a.type==='image') {
-        var sw=a.w*sx, sh=a.h*sy;
+        /* à l'écran : cadre transparent de 1 px autour de l'image */
+        var o2 = G.map(a.x+1, a.y+1+a.h);
         return doc.embedPng(b64d(a.dataUrl.split(',')[1])).then(function(png){
-          pg.drawImage(png,{x:px,y:py-sh,width:sw,height:sh});
+          pg.drawImage(png,{x:o2.x, y:o2.y, width:a.w*kx, height:a.h*ky, rotate:R});
         });
       } else if (a.type==='shape') {
-        var sw2=a.w*sx, sh2=a.h*sy;
+        /* à l'écran : le trait est à l'intérieur du cadre (box-sizing border-box) ; en PDF il est centré sur le tracé */
         var sc=hexRgb(a.stroke), fc=hexRgb(a.fill);
-        var bw = a.strokeWidth>0 ? a.strokeWidth*((sx+sy)/2) : 0;
-        var opts = {
-          x:px, y:py-sh2, width:sw2, height:sh2,
-          borderWidth: bw,
-          borderColor: bw>0 ? rgb(sc.r/255,sc.g/255,sc.b/255) : undefined
-        };
-        if (a.fillEnabled) opts.color = rgb(fc.r/255,fc.g/255,fc.b/255);
+        var swpx = a.strokeWidth>0 ? Math.min(a.strokeWidth, a.w, a.h) : 0, bw = swpx*ks;
+        var iw = Math.max(0, a.w-swpx), ih = Math.max(0, a.h-swpx);                     /* tracé du trait, px écran */
+        var bcol = bw>0 ? rgb(sc.r/255,sc.g/255,sc.b/255) : undefined;
         if (a.shape==='ellipse') {
-          pg.drawEllipse({
-            x: px+sw2/2, y: py-sh2/2, xScale: sw2/2, yScale: sh2/2,
-            borderWidth: opts.borderWidth, borderColor: opts.borderColor, color: opts.color
-          });
+          var cc = G.map(a.x+a.w/2, a.y+a.h/2);
+          var eo = {x:cc.x, y:cc.y, xScale:iw*kx/2, yScale:ih*ky/2, rotate:R, borderWidth:bw, borderColor:bcol};
+          if (a.fillEnabled) eo.color = rgb(fc.r/255,fc.g/255,fc.b/255);
+          pg.drawEllipse(eo);
         } else {
-          pg.drawRectangle(opts);
+          var ro = G.map(a.x+swpx/2, a.y+swpx/2+ih);
+          var ropt = {x:ro.x, y:ro.y, width:iw*kx, height:ih*ky, rotate:R, borderWidth:bw, borderColor:bcol};
+          if (a.fillEnabled) ropt.color = rgb(fc.r/255,fc.g/255,fc.b/255);
+          pg.drawRectangle(ropt);
         }
         return null;
       }
@@ -1554,7 +1584,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.1';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.0.2';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
