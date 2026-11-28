@@ -15,11 +15,14 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
 #app-nav{display:flex;align-items:center;flex-wrap:nowrap;gap:.3rem;padding:.3rem .6rem;
   min-height:46px;border-bottom:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg);}
+.brand-col{display:flex;flex-direction:column;align-items:flex-start;flex-shrink:0;margin-right:.15rem;line-height:1.1;}
+.brand-name{white-space:nowrap;}
+#btn-ver{font-size:.7rem;white-space:nowrap;line-height:1.1;text-align:left;}
 .tb-sep{width:1px;height:24px;background:var(--bs-border-color);margin:0 .1rem;flex-shrink:0;}
 .nav-spacer{flex:1;}
 .brand-pdf{color:#ef4444;font-weight:800;font-size:.95rem;letter-spacing:-.5px;}
 .brand-rest{font-weight:600;font-size:.95rem;}
-@media(max-width:430px){.brand-rest,.hide-xs{display:none!important;}}
+
 
 /* boutons actifs bien lisibles (le gris par défaut de « outline-secondary » ressemblait à un bouton grisé) ; boutons désactivés nettement atténués */
 #app-nav .btn-outline-secondary:not(:disabled):not(.active),#toolbar-area .btn-outline-secondary:not(:disabled):not(.active){color:var(--bs-body-color);border-color:var(--bs-secondary-color);}
@@ -111,9 +114,15 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
 #mgr-prev.hid{display:none!important;}
 #mgr-prev-img{cursor:zoom-in;}
-.pg-rot{width:22px;height:22px;border-radius:5px;background:var(--bs-secondary-bg);border:1px solid var(--bs-border-color);color:var(--bs-body-color);
+.pg-tools{display:none;position:absolute;left:0;right:0;top:0;z-index:3;align-items:center;justify-content:space-between;padding:4px;background:rgba(0,0,0,.6);}
+.pg-card.sel .pg-tools{display:flex;}
+.pg-tools button,.pg-grip{width:30px;height:30px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:16px;padding:0;line-height:1;cursor:pointer;}
+.pg-tools button:hover,.pg-grip:hover{background:rgba(255,255,255,.3);}
+.pg-grip{cursor:grab;touch-action:none;user-select:none;letter-spacing:-2px;}
+.pg-tools-r{display:flex;gap:4px;}
+.pg-eye{width:22px;height:22px;border-radius:5px;background:var(--bs-secondary-bg);border:1px solid var(--bs-border-color);color:var(--bs-body-color);
   cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0;}
-#mgr-hint button{font-size:.8rem;vertical-align:baseline;}
 @media (max-width:900px){
   #mgr-main{flex-direction:column;gap:12px;}
   #mgr-prev{width:100%;position:static;order:-1;}
@@ -126,7 +135,17 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   #app-nav{flex-wrap:wrap;row-gap:.35rem;}
   .tab-toolbar{flex-wrap:wrap;overflow:visible;white-space:normal;row-gap:.35rem;}
   .tab-toolbar .btn-group{flex-wrap:wrap;max-width:100%;}
-  .tab-toolbar .btn{padding:.2rem .45rem;font-size:.78rem;}
+  .tab-toolbar{padding:.35rem .4rem;gap:.25rem;}
+  .tab-toolbar .btn{padding:.2rem .32rem;font-size:.72rem;}
+  #app-nav{padding:.3rem .4rem;gap:.25rem;}
+  #app-nav .btn,#app-nav .form-select{font-size:.74rem;padding:.2rem .4rem;}
+  #app-nav .form-select{padding-right:1.6rem;}
+  .pb-lbl{font-size:.7rem;}
+}
+@media(max-width:430px){
+  .tab-toolbar .btn{padding:.18rem .26rem;font-size:.68rem;}
+  #app-nav .tb-sep{display:none;}
+  #page-info{min-width:20px!important;}
 }
 #mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
 #mgr-viewer.show{display:flex;}
@@ -135,7 +154,8 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px;}
 #mgr-v-wrap{position:relative;margin:auto;line-height:0;overflow:hidden;background:#fff;flex-shrink:0;}
 #mgr-v-wrap.cropping{touch-action:none;cursor:crosshair;}
-#mgr-v-img{display:block;user-select:none;-webkit-user-drag:none;}
+#mgr-v-img{display:block;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none;pointer-events:none;}
+#mgr-prev-img{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none;}
 #mgr-v-box{position:absolute;display:none;border:2px solid #0d6efd;box-shadow:0 0 0 9999px rgba(0,0,0,.55);box-sizing:border-box;}
 #mgr-v-wrap.cropping #mgr-v-box{cursor:move;}
 #mgr-v-box i{position:absolute;width:20px;height:20px;background:#0d6efd;display:none;}
@@ -143,7 +163,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-v-box i[data-c=nw]{left:0;top:0;cursor:nwse-resize;}#mgr-v-box i[data-c=ne]{right:0;top:0;cursor:nesw-resize;}
 #mgr-v-box i[data-c=sw]{left:0;bottom:0;cursor:nesw-resize;}#mgr-v-box i[data-c=se]{right:0;bottom:0;cursor:nwse-resize;}
 .pg-thumb{width:100%;aspect-ratio:.707;background:var(--bs-body-bg);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
-.pg-thumb img{width:100%;height:100%;object-fit:contain;}
+.pg-thumb img{width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none;-webkit-touch-callout:none;}
 .pg-ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s;font-size:1.5rem;}
 .pg-card:hover .pg-ov{opacity:1;}
 .pg-meta{padding:7px 8px 6px;display:flex;align-items:center;gap:4px;}
@@ -151,22 +171,23 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .pg-src{font-size:.68rem;color:var(--bs-secondary-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px;}
 .pg-del{width:22px;height:22px;border-radius:5px;background:var(--bs-danger);border:none;color:#fff;
   cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
-#mgr-strip{display:none;margin-bottom:14px;border:1px dashed var(--bs-border-color);border-radius:10px;
+#mgr-bar{display:none;gap:8px;align-items:stretch;margin-bottom:14px;}
+#mgr-bar.show{display:flex;}
+#mgr-strip{flex:1;min-width:0;border:1px dashed var(--bs-border-color);border-radius:10px;
   padding:9px 16px;text-align:center;cursor:pointer;font-size:.82rem;color:var(--bs-secondary-color);transition:all .2s;}
 #mgr-strip:hover,#mgr-strip.over{border-color:var(--bs-primary);color:var(--bs-primary-text-emphasis);}
-#mgr-strip.show{display:block;}
-#mgr-hint{display:none;padding:4px 0 12px;font-size:.8rem;color:var(--bs-secondary-color);}
-#mgr-hint.show{display:block;}
+#mgr-prev-toggle{display:none;}
+#mgr-bar.prev-off #mgr-prev-toggle{display:block;}
 </style>
 </head>
 <body>
 
 <nav id="app-nav">
-  <span style="flex-shrink:0;margin-right:.15rem;">
-    <span class="brand-pdf">PDF</span><span class="brand-rest"> Manager</span>
-  </span>
-  <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-1" id="btn-ver"
-          title="Version de l'application" style="font-size:.78rem;white-space:nowrap;flex-shrink:0"></button>
+  <div class="brand-col">
+    <span class="brand-name"><span class="brand-pdf">PDF</span><span class="brand-rest"> Manager</span></span>
+    <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-0 py-0" id="btn-ver"
+            title="Version de l'application"></button>
+  </div>
 
   <select class="form-select form-select-sm" id="mode-sel" onchange="switchMode(this.value)"
           style="width:auto;max-width:150px;flex-shrink:0;">
@@ -188,13 +209,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   </div>
 
   <div id="nav-manager" class="align-items-center gap-1 flex-shrink-0" style="display:none">
-    <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('mgr-fi').click()">
-      + Ajouter PDF
-    </button>
     <input type="file" id="mgr-fi" accept=".pdf" multiple style="display:none">
-    <button class="btn btn-sm btn-outline-secondary" id="mgr-reset-btn" style="display:none" onclick="mgrReset()">
-      Vider
-    </button>
   </div>
 
   <div class="nav-spacer"></div>
@@ -331,9 +346,11 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         </div>
       </div>
       <div id="mgr-pages" style="display:none">
-        <div id="mgr-hint">Glissez les vignettes (un trait indique la position) pour reorganiser - clic = apercu fixe (double-clic : grand affichage ; au doigt : appui long puis glisser) - utilisez la croix pour supprimer une page
-          <button type="button" class="btn btn-link p-0 ms-2" id="mgr-prev-toggle" onclick="mgrTogglePrev()"></button></div>
-        <div id="mgr-strip">+ Ajouter d'autres fichiers PDF (clic ou glisser-deposer)</div>
+        <div id="mgr-bar">
+          <div id="mgr-strip">+ Ajouter d'autres fichiers PDF (clic ou glisser-deposer)</div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-prev-toggle" onclick="mgrTogglePrev()">Apercu</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-reset-btn" onclick="mgrReset()">Vider</button>
+        </div>
         <div id="mgr-main">
           <div id="pages-grid"><div id="mgr-line"></div></div>
           <div id="mgr-prev">
@@ -1716,9 +1733,7 @@ function mgrRenderUI(){
   var pages=document.getElementById('mgr-pages');
   empty.style.display=n?'none':'';
   pages.style.display=n?'':'none';
-  document.getElementById('mgr-strip').classList.toggle('show',n>0);
-  document.getElementById('mgr-hint').classList.toggle('show',n>0);
-  document.getElementById('mgr-reset-btn').style.display=n?'':'none';
+  document.getElementById('mgr-bar').classList.toggle('show',n>0);
   refreshExportBtn();
   if(mgrSel&&!mgrPages.some(function(x){return x.id===mgrSel;}))mgrSel=null;
   var line=document.getElementById('mgr-line');
@@ -1726,16 +1741,18 @@ function mgrRenderUI(){
   mgrPages.forEach(function(p,i){
     var card=document.createElement('div');
     card.className='pg-card'+(p.id===mgrSel?' sel':'');card.draggable=true;card.dataset.id=p.id;
-    card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy"><div class="pg-ov">::</div></div>'+
+    card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy" draggable="false"><div class="pg-ov">::</div>'+
+      '<div class="pg-tools"><span class="pg-grip" title="Deplacer la page (glisser)">&#8942;&#8942;</span><span class="pg-tools-r"><button type="button" class="pg-rl" title="Rotation a gauche">&#8634;</button><button type="button" class="pg-rr" title="Rotation a droite">&#8635;</button></span></div></div>'+
       '<div class="pg-meta"><span class="pg-num">'+(i+1)+'</span><span class="pg-src" title="'+p.name+'">'+p.name+'</span>'+
-      '<button class="pg-rot" title="Rotation a droite">&#8635;</button><button class="pg-del" title="Supprimer">X</button></div>';
-    card.querySelector('.pg-rot').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,90);});
-    card.addEventListener('dblclick',function(){mgrOpenViewer(p.id);});
+      '<button class="pg-eye" title="Afficher en grand"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="pg-del" title="Supprimer">X</button></div>';
+    card.querySelector('.pg-eye').addEventListener('click',function(e){e.stopPropagation();mgrOpenViewer(p.id);});
+    card.querySelector('.pg-rl').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,-90);});
+    card.querySelector('.pg-rr').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,90);});
+    card.querySelector('.pg-tools').addEventListener('click',function(e){e.stopPropagation();});
     card.querySelector('.pg-del').addEventListener('click',function(e){
       e.stopPropagation();mgrPages=mgrPages.filter(function(x){return x.id!==p.id;});mgrRenderUI();refreshExportBtn();
     });
     card.addEventListener('click',function(){
-      if(window.matchMedia&&window.matchMedia('(max-width:900px)').matches){mgrOpenViewer(p.id);return;}
       mgrSel=(mgrSel===p.id?null:p.id);mgrHover=null;
       var cs=document.querySelectorAll('#pages-grid .pg-card');
       for(var q=0;q<cs.length;q++)cs[q].classList.toggle('sel',cs[q].dataset.id===mgrSel);
@@ -1770,33 +1787,31 @@ function mgrMoveTo(srcId,tgtId,after){
   if(ins===si)return;
   var m=mgrPages.splice(si,1)[0];mgrPages.splice(ins,0,m);mgrRenderUI();
 }
-/* Déplacement au doigt : appui long (350 ms) sur une vignette, puis glisser ; le glisser-déposer HTML5 n'existe pas au toucher. */
+/* Déplacement au doigt : on saisit l'ancrage (poignée) de la vignette sélectionnée, puis on glisse. */
 function mgrTouchDrag(card,p){
-  var timer=null,active=false,sx=0,sy=0,lx=0,ly=0,ghost=null,scroller=null,tgt=null;
+  var active=false,lx=0,ly=0,ghost=null,scroller=null,tgt=null;
   var scrollMain=document.getElementById('main');
   var stop=function(){
-    clearTimeout(timer);clearInterval(scroller);scroller=null;
+    clearInterval(scroller);scroller=null;
     if(ghost&&ghost.parentNode)ghost.parentNode.removeChild(ghost);ghost=null;
     card.classList.remove('dragging');card.draggable=true;mgrHideLine();active=false;
   };
   card.addEventListener('touchstart',function(e){
-    if(e.touches.length!==1||e.target.closest('button')){return;}
-    sx=lx=e.touches[0].clientX;sy=ly=e.touches[0].clientY;card.draggable=false;tgt=null;
-    timer=setTimeout(function(){
-      active=true;card.classList.add('dragging');
-      try{if(navigator.vibrate)navigator.vibrate(20);}catch(x){}
-      ghost=document.createElement('img');ghost.src=p.thumb;
-      ghost.style.cssText='position:fixed;width:80px;opacity:.85;pointer-events:none;z-index:1500;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:'+lx+'px;top:'+ly+'px;';
-      document.body.appendChild(ghost);
-      scroller=setInterval(function(){
-        var h=window.innerHeight;
-        if(ly<90)scrollMain.scrollTop-=14;else if(ly>h-90)scrollMain.scrollTop+=14;
-      },30);
-    },350);
+    if(e.touches.length!==1||!e.target.closest('.pg-grip'))return;
+    lx=e.touches[0].clientX;ly=e.touches[0].clientY;card.draggable=false;tgt=null;active=true;
+    card.classList.add('dragging');
+    try{if(navigator.vibrate)navigator.vibrate(15);}catch(x){}
+    ghost=document.createElement('img');ghost.src=p.thumb;
+    ghost.style.cssText='position:fixed;width:80px;opacity:.85;pointer-events:none;z-index:1500;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:'+lx+'px;top:'+ly+'px;';
+    document.body.appendChild(ghost);
+    scroller=setInterval(function(){
+      var h=window.innerHeight;
+      if(ly<90)scrollMain.scrollTop-=14;else if(ly>h-90)scrollMain.scrollTop+=14;
+    },30);
   },{passive:true});
   card.addEventListener('touchmove',function(e){
+    if(!active)return;
     var t=e.touches[0];lx=t.clientX;ly=t.clientY;
-    if(!active){if(Math.abs(lx-sx)>8||Math.abs(ly-sy)>8){clearTimeout(timer);card.draggable=true;}return;}
     e.preventDefault();
     ghost.style.left=lx+'px';ghost.style.top=ly+'px';
     var el=document.elementFromPoint(lx,ly),c=el&&el.closest?el.closest('.pg-card'):null;
@@ -1837,7 +1852,7 @@ function mgrTogglePrev(){
 }
 function mgrApplyPrev(){
   document.getElementById('mgr-prev').classList.toggle('hid',mgrPrevHid);
-  document.getElementById('mgr-prev-toggle').textContent=mgrPrevHid?"Afficher l'apercu":"Masquer l'apercu";
+  document.getElementById('mgr-bar').classList.toggle('prev-off',mgrPrevHid);
 }
 
 /* Rotation (±90°) : adapte aussi le recadrage, exprime dans le repere de la page affichee. */
@@ -1890,6 +1905,8 @@ function mgrVDraw(){
   box.style.display='block';box.style.left=r.x*100+'%';box.style.top=r.y*100+'%';box.style.width=r.w*100+'%';box.style.height=r.h*100+'%';
 }
 function mgrViewerInit(){
+  /* appui long au doigt : pas de menu système (« télécharger l'image ») sur les vignettes, l'aperçu et le grand affichage */
+  ['pages-grid','mgr-prev','mgr-viewer'].forEach(function(id){document.getElementById(id).addEventListener('contextmenu',function(e){e.preventDefault();});});
   var wrap=document.getElementById('mgr-v-wrap');
   var pt=function(e){var b=wrap.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))};};
   var norm=function(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};};
@@ -2041,7 +2058,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.2';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.5';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
@@ -2070,7 +2087,7 @@ function icon(){
     (UPD.t ? '\nDernière vérification le '+fmt(new Date(UPD.t))+'.' : '');
   if(UPD.err){ txt = '⚠ '+txt; cls = 'text-warning'; tip = 'La vérification des mises à jour a échoué : '+UPD.err+'\nCliquer pour réessayer.'; }
   else if(UPD.latest && vcmp(UPD.latest, APP_VERSION)>0){ txt = '● '+txt; cls = 'text-success fw-semibold'; tip = 'Version '+UPD.latest+' disponible : cliquer pour mettre à jour.'; }
-  b.className = 'btn btn-sm btn-link text-decoration-none px-1 '+cls; b.textContent = txt; b.title = tip;
+  b.className = 'btn btn-sm btn-link text-decoration-none px-0 py-0 '+cls; b.textContent = txt; b.title = tip;
 }
 
 function parseApp(html){
