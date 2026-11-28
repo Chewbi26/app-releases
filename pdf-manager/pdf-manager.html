@@ -107,10 +107,13 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-main{display:flex;gap:18px;align-items:flex-start;}
 #pages-grid{position:relative;flex:1;min-width:0;}
 #mgr-line{position:absolute;width:4px;background:var(--bs-success);border-radius:2px;pointer-events:none;display:none;z-index:5;}
-#mgr-prev{width:340px;flex-shrink:0;position:sticky;top:16px;border:1px solid var(--bs-border-color);border-radius:10px;
-  background:var(--bs-tertiary-bg);padding:10px;}
-#mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;min-height:200px;overflow:hidden;}
-#mgr-prev-img{max-width:100%;max-height:calc(100vh - 170px);display:none;}
+#mgr-prev{position:fixed;right:0;top:var(--nav-h,46px);bottom:0;width:var(--prev-w,360px);z-index:50;display:flex;flex-direction:column;
+  border-left:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg);padding:10px 10px 10px 14px;}
+#mgr-prev-rs{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:2;touch-action:none;}
+#mgr-prev-rs:hover,#mgr-prev-rs.on{background:rgba(13,110,253,.35);}
+#mgr-body.has-prev{padding-right:calc(var(--prev-w,360px) + 20px);}
+#mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;flex:1;min-height:0;overflow:hidden;}
+#mgr-prev-img{width:100%;height:100%;object-fit:contain;display:none;}
 #mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
 #mgr-prev.hid{display:none!important;}
 #mgr-prev-img{cursor:zoom-in;}
@@ -125,9 +128,11 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0;}
 @media (max-width:900px){
   #mgr-main{flex-direction:column;gap:12px;}
-  #mgr-prev{width:100%;position:static;order:-1;}
+  #mgr-prev{width:100%;position:static;order:-1;border:1px solid var(--bs-border-color);border-radius:10px;padding:10px;display:block;}
+  #mgr-prev-rs{display:none;}
+  #mgr-body.has-prev{padding-right:10px;}
   #mgr-prev-box{min-height:120px;}
-  #mgr-prev-img{max-height:38vh;}
+  #mgr-prev-img{width:auto;height:auto;max-width:100%;max-height:38vh;}
   #mgr-body{padding:12px 10px 20px;}
   .pg-card{width:calc(50% - 7px);}
 }
@@ -135,7 +140,10 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   #app-nav{flex-wrap:wrap;row-gap:.35rem;}
   .tab-toolbar{flex-wrap:wrap;overflow:visible;white-space:normal;row-gap:.35rem;}
   .tab-toolbar .btn-group{flex-wrap:wrap;max-width:100%;}
+  .tab-toolbar .tb-sep{display:none;}
   .tab-toolbar{padding:.35rem .4rem;gap:.25rem;}
+  .tab-toolbar > .btn-group:first-child{flex:1 1 100%;}
+  .tab-toolbar > .btn-group:first-child .btn{flex:1 1 auto;padding:.28rem .2rem;font-size:clamp(.68rem,3.3vw,.9rem);}
   .tab-toolbar .btn{padding:.2rem .32rem;font-size:.72rem;}
   #app-nav{padding:.3rem .4rem;gap:.25rem;}
   #app-nav .btn,#app-nav .form-select{font-size:.74rem;padding:.2rem .4rem;}
@@ -143,7 +151,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   .pb-lbl{font-size:.7rem;}
 }
 @media(max-width:430px){
-  .tab-toolbar .btn{padding:.18rem .26rem;font-size:.68rem;}
   #app-nav .tb-sep{display:none;}
   #page-info{min-width:20px!important;}
 }
@@ -160,7 +167,8 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-v-wrap.cropping #mgr-v-box{cursor:move;}
 #mgr-v-box i{position:absolute;width:20px;height:20px;background:#0d6efd;display:none;}
 #mgr-v-wrap.cropping #mgr-v-box i{display:block;}
-#mgr-v-box i[data-c=nw]{left:0;top:0;cursor:nwse-resize;}#mgr-v-box i[data-c=ne]{right:0;top:0;cursor:nesw-resize;}
+#mgr-v-x{position:absolute;right:0;top:0;width:26px;height:26px;background:#dc3545;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;cursor:pointer;}
+#mgr-v-box i[data-c=nw]{left:0;top:0;cursor:nwse-resize;}
 #mgr-v-box i[data-c=sw]{left:0;bottom:0;cursor:nesw-resize;}#mgr-v-box i[data-c=se]{right:0;bottom:0;cursor:nwse-resize;}
 .pg-thumb{width:100%;aspect-ratio:.707;background:var(--bs-body-bg);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
 .pg-thumb img{width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none;-webkit-touch-callout:none;}
@@ -198,9 +206,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   <div class="tb-sep"></div>
 
   <div id="nav-editor" class="align-items-center gap-1 flex-shrink-0" style="display:flex">
-    <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('ed-fi').click()">
-      Ouvrir
-    </button>
     <input type="file" id="ed-fi" accept=".pdf" style="display:none">
     <div class="tb-sep"></div>
     <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="modChangePage(-1)" disabled>&lsaquo;</button>
@@ -290,7 +295,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         <label class="pb-lbl" for="txt-bg-transparent">Transparent</label>
       </div>
 
-      <span class="pb-lbl d-none d-xl-inline" style="opacity:.6;margin-left:.3rem">Cliquez sur le PDF, double-clic pour modifier</span>
     </div>
 
     <div id="pb-shape" class="pb-group">
@@ -311,7 +315,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         <label class="pb-lbl" for="shp-fill-transparent">Transparent</label>
       </div>
 
-      <span class="pb-lbl d-none d-xl-inline" style="opacity:.6;margin-left:.3rem">Glissez sur le PDF pour dessiner</span>
     </div>
 
   </div>
@@ -354,6 +357,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         <div id="mgr-main">
           <div id="pages-grid"><div id="mgr-line"></div></div>
           <div id="mgr-prev">
+            <div id="mgr-prev-rs" title="Ajuster la largeur"></div>
             <div class="d-flex justify-content-between align-items-center mb-2">
               <span class="small fw-semibold">Apercu</span>
               <span><button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="mgrOpenViewer()">Agrandir</button>
@@ -376,13 +380,11 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,-90)" title="Rotation a gauche">&#8634;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVCropClear()">Sans recadrage</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(-1)" title="Reduire">&minus;</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(0)" title="Ajuster a la fenetre">Ajuster</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(1)" title="Agrandir">+</button>
     <button type="button" class="btn btn-sm btn-primary" onclick="mgrCloseViewer()">Fermer</button>
   </div>
-  <div id="mgr-v-body"><div id="mgr-v-wrap"><img id="mgr-v-img" alt="Page"><div id="mgr-v-box"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div></div>
+  <div id="mgr-v-body"><div id="mgr-v-wrap"><img id="mgr-v-img" alt="Page"><div id="mgr-v-box"><i data-c="nw"></i><i data-c="sw"></i><i data-c="se"></i><b id="mgr-v-x" data-x="1" title="Supprimer le recadrage">&times;</b></div></div></div>
 </div>
 
 <div class="modal fade" id="sigModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
@@ -1334,7 +1336,7 @@ function openSigDraw(){
   renderVaultGrid();
   document.getElementById('sig-use').disabled = !modDoc;
   var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
-  document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
+  document.getElementById('vault-hint-txt').textContent=ok?'':'Session uniquement - Export/Import JSON';
   new bootstrap.Tab(document.getElementById(vaultEntries.length?'sig-tab-vault':'sig-tab-draw')).show();
   bsSig.show();
 }
@@ -1644,7 +1646,7 @@ var mgrPages=[],mgrCtr=0,mgrDrag=null,mgrSel=null,mgrHover=null,mgrPjs={},mgrPre
 
 function mgrInit(){
   try{mgrPrevHid=localStorage.getItem('pdfm-prev')==='0';}catch(e){}
-  mgrApplyPrev();mgrViewerInit();
+  mgrPrevResizer();mgrApplyPrev();mgrViewerInit();
   var fi=document.getElementById('mgr-fi');
   var dz=document.getElementById('mgr-dz');
   var strip=document.getElementById('mgr-strip');
@@ -1742,10 +1744,11 @@ function mgrRenderUI(){
     var card=document.createElement('div');
     card.className='pg-card'+(p.id===mgrSel?' sel':'');card.draggable=true;card.dataset.id=p.id;
     card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy" draggable="false"><div class="pg-ov">::</div>'+
-      '<div class="pg-tools"><span class="pg-grip" title="Deplacer la page (glisser)">&#8942;&#8942;</span><span class="pg-tools-r"><button type="button" class="pg-rl" title="Rotation a gauche">&#8634;</button><button type="button" class="pg-rr" title="Rotation a droite">&#8635;</button></span></div></div>'+
+      '<div class="pg-tools"><span class="pg-grip" title="Deplacer la page (glisser)">&#8942;&#8942;</span><span class="pg-tools-r"><button type="button" class="pg-crp" title="Rogner">&#9986;</button><button type="button" class="pg-rl" title="Rotation a gauche">&#8634;</button><button type="button" class="pg-rr" title="Rotation a droite">&#8635;</button></span></div></div>'+
       '<div class="pg-meta"><span class="pg-num">'+(i+1)+'</span><span class="pg-src" title="'+p.name+'">'+p.name+'</span>'+
       '<button class="pg-eye" title="Afficher en grand"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button><button class="pg-del" title="Supprimer">X</button></div>';
     card.querySelector('.pg-eye').addEventListener('click',function(e){e.stopPropagation();mgrOpenViewer(p.id);});
+    card.querySelector('.pg-crp').addEventListener('click',function(e){e.stopPropagation();mgrOpenViewer(p.id,true);});
     card.querySelector('.pg-rl').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,-90);});
     card.querySelector('.pg-rr').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,90);});
     card.querySelector('.pg-tools').addEventListener('click',function(e){e.stopPropagation();});
@@ -1843,16 +1846,33 @@ function mgrShowPrev(id){
   cap.textContent='Page '+f.n+' - '+f.p.name+(f.p.id===mgrSel?' (fixe)':'');
   if(f.p.big){img.src=f.p.big;img.style.display='block';ph.style.display='none';return;}
   img.src=f.p.thumb;img.style.display='block';ph.style.display='none';
-  mgrCanvas(f.p,900,true).then(function(c){f.p.big=c.toDataURL('image/jpeg',.9);if(tok===mgrPrevTok){img.src=f.p.big;}}).catch(function(){});
+  mgrCanvas(f.p,1400,true).then(function(c){f.p.big=c.toDataURL('image/jpeg',.9);if(tok===mgrPrevTok){img.src=f.p.big;}}).catch(function(){});
 }
 function mgrTogglePrev(){
   mgrPrevHid=!mgrPrevHid;
   try{localStorage.setItem('pdfm-prev',mgrPrevHid?'0':'1');}catch(e){}
   mgrApplyPrev();
 }
+function mgrNavH(){document.documentElement.style.setProperty('--nav-h',Math.round(document.getElementById('app-nav').getBoundingClientRect().bottom)+'px');}
+function mgrSetPrevW(w,save){
+  w=Math.max(220,Math.min(Math.round(window.innerWidth*.7),Math.round(w)));
+  document.documentElement.style.setProperty('--prev-w',w+'px');
+  if(save){try{localStorage.setItem('pdfm-prevw',String(w));}catch(e){}}
+}
+function mgrPrevResizer(){
+  try{var w=parseInt(localStorage.getItem('pdfm-prevw'),10);if(w)mgrSetPrevW(w,false);}catch(e){}
+  var rs=document.getElementById('mgr-prev-rs'),cur=0;
+  rs.addEventListener('pointerdown',function(e){cur=1;rs.classList.add('on');try{rs.setPointerCapture(e.pointerId);}catch(x){}e.preventDefault();});
+  rs.addEventListener('pointermove',function(e){if(cur)mgrSetPrevW(window.innerWidth-e.clientX,false);});
+  var up=function(){if(!cur)return;cur=0;rs.classList.remove('on');mgrSetPrevW(document.getElementById('mgr-prev').getBoundingClientRect().width,true);};
+  rs.addEventListener('pointerup',up);rs.addEventListener('pointercancel',up);
+  window.addEventListener('resize',mgrNavH);
+}
 function mgrApplyPrev(){
   document.getElementById('mgr-prev').classList.toggle('hid',mgrPrevHid);
   document.getElementById('mgr-bar').classList.toggle('prev-off',mgrPrevHid);
+  document.getElementById('mgr-body').classList.toggle('has-prev',!mgrPrevHid);
+  mgrNavH();
 }
 
 /* Rotation (±90°) : adapte aussi le recadrage, exprime dans le repere de la page affichee. */
@@ -1867,9 +1887,9 @@ function mgrRotate(id,deg){
 
 /* Grand affichage : zoom, rotation, recadrage */
 var mgrV={id:null,z:1,crop:false,rect:null,drag:null,tok:0};
-function mgrOpenViewer(id){
+function mgrOpenViewer(id,crop){
   id=id||mgrShown||mgrSel||(mgrPages[0]&&mgrPages[0].id);if(!id||!mgrPage(id))return;
-  mgrV.id=id;mgrV.z=1;mgrV.crop=false;mgrV.rect=null;
+  mgrV.id=id;mgrV.z=1;mgrV.crop=!!crop;mgrV.rect=null;
   document.getElementById('mgr-viewer').classList.add('show');mgrVLoad();
 }
 function mgrCloseViewer(){document.getElementById('mgr-viewer').classList.remove('show');mgrV.crop=false;}
@@ -1911,6 +1931,7 @@ function mgrViewerInit(){
   var pt=function(e){var b=wrap.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))};};
   var norm=function(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};};
   wrap.addEventListener('pointerdown',function(e){
+    if(e.target&&e.target.getAttribute&&e.target.getAttribute('data-x')){e.preventDefault();e.stopPropagation();mgrVCropClear();return;}
     if(!mgrV.crop)return;
     var f=mgrPage(mgrV.id);if(!f)return;
     var cur=mgrV.rect||f.p.crop,q=pt(e),c=e.target&&e.target.getAttribute&&e.target.getAttribute('data-c');
@@ -2058,7 +2079,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.5';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.6';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
