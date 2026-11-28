@@ -160,8 +160,10 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 }
 #mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
 #mgr-viewer.show{display:flex;}
-#mgr-v-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:var(--bs-tertiary-bg);border-bottom:1px solid var(--bs-border-color);}
-#mgr-v-title{flex:1 1 30px;min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mgr-v-bar{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:6px;padding:8px 10px;background:var(--bs-tertiary-bg);border-bottom:1px solid var(--bs-border-color);}
+#mgr-v-bar .btn{flex-shrink:0;}
+#mgr-v-bar .btn-primary{margin-left:auto;}
+@media(max-width:430px){#mgr-v-bar{gap:4px;padding:8px 6px;}#mgr-v-bar .btn{padding:.2rem .4rem;font-size:.78rem;}#mgr-v-zoom{min-width:2.4rem!important;}}
 #mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px 12px 68px;}
 #mgr-v-pager{z-index:2100;}
 #mgr-v-wrap{position:relative;margin:auto;line-height:0;overflow:hidden;background:#fff;flex-shrink:0;}
@@ -384,7 +386,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
 <div id="mgr-viewer">
   <div id="mgr-v-bar">
-    <span id="mgr-v-title"></span>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,-90)" title="Rotation a gauche">&#8634;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
@@ -2137,7 +2138,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.12';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.13';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
