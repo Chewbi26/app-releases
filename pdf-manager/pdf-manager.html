@@ -18,6 +18,13 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .brand-col{display:flex;flex-direction:column;align-items:flex-start;flex-shrink:0;margin-right:.15rem;line-height:1.1;}
 .brand-name{white-space:nowrap;}
 #btn-ver{font-size:.7rem;white-space:nowrap;line-height:1.1;text-align:left;}
+ #ed-pager{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;align-items:center;gap:4px;padding:4px;
+  background:var(--bs-body-bg);border:1px solid var(--bs-secondary-color);border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.55);}
+#ed-pager.show{display:flex;}
+#ed-pager button{width:38px;height:38px;border-radius:50%;border:none;background:var(--bs-primary);color:#fff;font-size:1.6rem;line-height:1;
+  display:flex;align-items:center;justify-content:center;padding:0 0 3px;cursor:pointer;}
+#ed-pager button:disabled{background:var(--bs-secondary-bg);color:var(--bs-secondary-color);opacity:.6;cursor:default;}
+#page-info{min-width:66px;text-align:center;font-weight:700;font-size:.95rem;white-space:nowrap;color:var(--bs-body-color);}
 .tb-sep{width:1px;height:24px;background:var(--bs-border-color);margin:0 .1rem;flex-shrink:0;}
 .nav-spacer{flex:1;}
 .brand-pdf{color:#ef4444;font-weight:800;font-size:.95rem;letter-spacing:-.5px;}
@@ -58,7 +65,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   padding:1.4rem 2.5rem;cursor:pointer;transition:border-color .2s,background .2s;font-size:.93rem;}
 .drop-zone:hover,.drop-zone.over{border-color:var(--bs-primary);background:rgba(13,110,253,.07);}
 
-#ed-center{flex:1;min-width:fit-content;display:flex;justify-content:center;align-items:flex-start;padding:2rem;}
+#ed-center{flex:1;min-width:fit-content;display:flex;justify-content:center;align-items:flex-start;padding:2rem 2rem 6rem;}
 #pdf-wrap{position:relative;display:inline-block;}
 #pdf-canvas{display:block;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 6px 28px rgba(0,0,0,.55);}
 #ann-layer{position:absolute;inset:0;pointer-events:none;}
@@ -150,7 +157,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 }
 @media(max-width:430px){
   #app-nav .tb-sep{display:none;}
-  #page-info{min-width:20px!important;}
 }
 #mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
 #mgr-viewer.show{display:flex;}
@@ -206,10 +212,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   <div id="nav-editor" class="align-items-center gap-1 flex-shrink-0" style="display:flex">
     <input type="file" id="ed-fi" accept=".pdf" style="display:none">
     <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('ed-fi').click()" title="Ouvrir un PDF (importer un document)" aria-label="Importer un PDF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg></button>
-    <div class="tb-sep"></div>
-    <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="modChangePage(-1)" disabled>&lsaquo;</button>
-    <span id="page-info" class="text-muted small" style="min-width:38px;text-align:center;white-space:nowrap">-</span>
-    <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="modChangePage(1)"  disabled>&rsaquo;</button>
     <div class="tb-sep"></div>
     <button class="btn btn-sm btn-outline-secondary" id="btn-zout" onclick="modZoomBy(.8)" title="Dezoomer" disabled>&minus;</button>
     <button class="btn btn-sm btn-outline-secondary" id="btn-zfit" onclick="modZoomFit()" title="Ajuster la page a la fenetre" style="min-width:3.2rem" disabled>100%</button>
@@ -371,6 +373,12 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       </div>
     </div>
   </div>
+</div>
+
+<div id="ed-pager" role="navigation" aria-label="Pages">
+  <button type="button" id="btn-prev" onclick="modChangePage(-1)" disabled aria-label="Page precedente">&lsaquo;</button>
+  <span id="page-info">-</span>
+  <button type="button" id="btn-next" onclick="modChangePage(1)" disabled aria-label="Page suivante">&rsaquo;</button>
 </div>
 
 <div id="mgr-viewer">
@@ -544,6 +552,7 @@ function switchMode(m) {
   document.getElementById('btn-export').style.display   = m === 'manager' ? 'none' : '';
   document.getElementById('export-mgr').style.display   = m === 'manager' ? '' : 'none';
   refreshExportBtn();
+  refreshPager();
 }
 /* Nom du PDF exporté.
    Éditeur : « <nom du document importé>_annote.pdf ».
@@ -642,7 +651,7 @@ function renderPage(n) {
     var dpr  = window.devicePixelRatio || 1;
     var bvp  = page.getViewport({scale:1});
     var mn   = document.getElementById('main');
-    var aw   = mn.clientWidth - 48, ah = mn.clientHeight - 48;
+    var aw   = mn.clientWidth - 48, ah = mn.clientHeight - 48 - (modTotal>1 ? 56 : 0);
     /* « 100 % » = page entière visible dans la fenêtre ; le zoom (modZoom) s'applique à cet ajustement */
     var fit  = Math.min(aw>100 ? aw/bvp.width : 1.5, ah>100 ? ah/bvp.height : 1.5, 2.5);
     var ds   = fit * modZoom;
@@ -1316,7 +1325,19 @@ function updateNav(){
   document.getElementById('page-info').textContent=modPage+' / '+modTotal;
   document.getElementById('btn-prev').disabled=modPage<=1;
   document.getElementById('btn-next').disabled=modPage>=modTotal;
+  refreshPager();
 }
+function refreshPager(){
+  var on=!!modDoc&&modTotal>1&&currentMode==='editor';
+  document.getElementById('ed-pager').classList.toggle('show',on);
+}
+document.addEventListener('keydown',function(e){
+  if(currentMode!=='editor'||!modDoc||activeEditor)return;
+  var t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(e.target&&e.target.isContentEditable))return;
+  if(document.getElementById('mgr-viewer').classList.contains('show'))return;
+  if(e.key==='PageDown'){e.preventDefault();modChangePage(1);}
+  else if(e.key==='PageUp'){e.preventDefault();modChangePage(-1);}
+});
 
 var sigCv=document.getElementById('sig-canvas'),sigCtx=sigCv.getContext('2d');
 var sigDown=false, sigTool='pen', sigEditId=null, unlockedSigs={};
@@ -2103,7 +2124,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.8';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.10';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
