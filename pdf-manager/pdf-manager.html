@@ -18,13 +18,13 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .brand-col{display:flex;flex-direction:column;align-items:flex-start;flex-shrink:0;margin-right:.15rem;line-height:1.1;}
 .brand-name{white-space:nowrap;}
 #btn-ver{font-size:.7rem;white-space:nowrap;line-height:1.1;text-align:left;}
- #ed-pager{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;align-items:center;gap:4px;padding:4px;
+ #ed-pager,#mgr-v-pager{display:none;position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;align-items:center;gap:4px;padding:4px;
   background:var(--bs-body-bg);border:1px solid var(--bs-secondary-color);border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.55);}
-#ed-pager.show{display:flex;}
-#ed-pager button{width:38px;height:38px;border-radius:50%;border:none;background:var(--bs-primary);color:#fff;font-size:1.6rem;line-height:1;
+#ed-pager.show,#mgr-v-pager.show{display:flex;}
+#ed-pager button,#mgr-v-pager button{width:38px;height:38px;border-radius:50%;border:none;background:var(--bs-primary);color:#fff;font-size:1.6rem;line-height:1;
   display:flex;align-items:center;justify-content:center;padding:0 0 3px;cursor:pointer;}
-#ed-pager button:disabled{background:var(--bs-secondary-bg);color:var(--bs-secondary-color);opacity:.6;cursor:default;}
-#page-info{min-width:66px;text-align:center;font-weight:700;font-size:.95rem;white-space:nowrap;color:var(--bs-body-color);}
+#ed-pager button:disabled,#mgr-v-pager button:disabled{background:var(--bs-secondary-bg);color:var(--bs-secondary-color);opacity:.6;cursor:default;}
+#page-info,#mgr-v-info{min-width:66px;text-align:center;font-weight:700;font-size:.95rem;white-space:nowrap;color:var(--bs-body-color);}
 .tb-sep{width:1px;height:24px;background:var(--bs-border-color);margin:0 .1rem;flex-shrink:0;}
 .nav-spacer{flex:1;}
 .brand-pdf{color:#ef4444;font-weight:800;font-size:.95rem;letter-spacing:-.5px;}
@@ -161,8 +161,9 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
 #mgr-viewer.show{display:flex;}
 #mgr-v-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:var(--bs-tertiary-bg);border-bottom:1px solid var(--bs-border-color);}
-#mgr-v-title{flex:1 1 140px;min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-#mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px;}
+#mgr-v-title{flex:1 1 30px;min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px 12px 68px;}
+#mgr-v-pager{z-index:2100;}
 #mgr-v-wrap{position:relative;margin:auto;line-height:0;overflow:hidden;background:#fff;flex-shrink:0;}
 #mgr-v-wrap.cropping{touch-action:none;cursor:crosshair;}
 #mgr-v-img{display:block;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none;pointer-events:none;}
@@ -384,14 +385,17 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 <div id="mgr-viewer">
   <div id="mgr-v-bar">
     <span id="mgr-v-title"></span>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(-1)" title="Page precedente">&lsaquo;</button>
-    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(1)" title="Page suivante">&rsaquo;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,-90)" title="Rotation a gauche">&#8634;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(-1)" title="Reduire">&minus;</button>
     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(1)" title="Agrandir">+</button>
     <button type="button" class="btn btn-sm btn-primary" onclick="mgrCloseViewer()">Fermer</button>
+  </div>
+  <div id="mgr-v-pager" role="navigation" aria-label="Pages">
+    <button type="button" id="mgr-v-prev" onclick="mgrVNav(-1)" aria-label="Page precedente">&lsaquo;</button>
+    <span id="mgr-v-info">-</span>
+    <button type="button" id="mgr-v-next" onclick="mgrVNav(1)" aria-label="Page suivante">&rsaquo;</button>
   </div>
   <div id="mgr-v-body"><div id="mgr-v-wrap"><img id="mgr-v-img" alt="Page"><div id="mgr-v-box"><i data-c="nw"></i><i data-c="sw"></i><i data-c="se"></i><b id="mgr-v-x" data-x="1" title="Supprimer le recadrage">&times;</b></div></div></div>
 </div>
@@ -429,7 +433,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
             </div>
             <div class="col-auto d-flex align-items-center gap-2" id="sig-pen-opts">
               <label class="form-label mb-0 small text-muted">Encre</label>
-              <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000080" oninput="onSigColor(this.value)">
+              <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000000" oninput="onSigColor(this.value)">
             </div>
             <div class="col-auto d-flex align-items-center gap-2" id="sig-width-opts">
               <label class="form-label mb-0 small text-muted">Epaisseur</label>
@@ -1341,7 +1345,7 @@ document.addEventListener('keydown',function(e){
 
 var sigCv=document.getElementById('sig-canvas'),sigCtx=sigCv.getContext('2d');
 var sigDown=false, sigTool='pen', sigEditId=null, unlockedSigs={};
-function initSigPad(){sigCtx.lineWidth=2.5;sigCtx.lineCap='round';sigCtx.lineJoin='round';sigCtx.strokeStyle='#000080';}
+function initSigPad(){sigCtx.lineWidth=2.5;sigCtx.lineCap='round';sigCtx.lineJoin='round';sigCtx.strokeStyle='#000000';}
 /* stylo : trait de couleur ; gomme : trait qui rend la zone transparente (destination-out) */
 function applySigTool(){
   if (sigTool==='eraser') {
@@ -1944,7 +1948,9 @@ function mgrVNav(d){
 }
 function mgrVLoad(){
   var f=mgrPage(mgrV.id);if(!f)return;var p=f.p,img=document.getElementById('mgr-v-img'),tok=++mgrV.tok;
-  document.getElementById('mgr-v-title').textContent='Page '+f.n+'/'+mgrPages.length+' - '+p.name;
+  document.getElementById('mgr-v-info').textContent=f.n+' / '+mgrPages.length;
+  document.getElementById('mgr-v-prev').disabled=f.n<=1;document.getElementById('mgr-v-next').disabled=f.n>=mgrPages.length;
+  document.getElementById('mgr-v-pager').classList.toggle('show',mgrPages.length>1);
   document.getElementById('mgr-v-crop').classList.toggle('active',mgrV.crop);
   document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);
   var show=function(u){img.onload=function(){mgrVSize();};img.src=u;if(img.complete)mgrVSize();};
@@ -1954,7 +1960,7 @@ function mgrVLoad(){
 function mgrVSize(){
   var img=document.getElementById('mgr-v-img'),body=document.getElementById('mgr-v-body');
   if(!img.naturalWidth)return;
-  var bw=body.clientWidth-24,bh=body.clientHeight-24,r=img.naturalHeight/img.naturalWidth;
+  var bw=body.clientWidth-24,bh=body.clientHeight-80,r=img.naturalHeight/img.naturalWidth;
   img.style.width=Math.max(60,Math.min(bw,bh/r)*mgrV.z)+'px';
   mgrVDraw();
 }
@@ -2004,7 +2010,12 @@ function mgrViewerInit(){
   };
   wrap.addEventListener('pointerup',end);wrap.addEventListener('pointercancel',end);
   window.addEventListener('resize',function(){if(document.getElementById('mgr-viewer').classList.contains('show'))mgrVSize();});
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.getElementById('mgr-viewer').classList.contains('show'))mgrCloseViewer();});
+  document.addEventListener('keydown',function(e){
+    if(!document.getElementById('mgr-viewer').classList.contains('show'))return;
+    if(e.key==='Escape')mgrCloseViewer();
+    else if(e.key==='PageDown'||e.key==='ArrowRight'){e.preventDefault();mgrVNav(1);}
+    else if(e.key==='PageUp'||e.key==='ArrowLeft'){e.preventDefault();mgrVNav(-1);}
+  });
   document.getElementById('mgr-prev-img').addEventListener('click',function(){mgrOpenViewer();});
 }
 
@@ -2124,7 +2135,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.10';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.11';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
