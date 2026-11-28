@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="fr" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF Manager</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+html,body{height:100%;overflow:hidden;}
+body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-serif;}
+#main{flex:1;overflow:auto;background:var(--bs-body-bg);}
+
+#app-nav{display:flex;align-items:center;flex-wrap:nowrap;gap:.3rem;padding:.3rem .6rem;
+  min-height:46px;border-bottom:1px solid var(--bs-border-color);background:var(--bs-tertiary-bg);}
+.tb-sep{width:1px;height:24px;background:var(--bs-border-color);margin:0 .1rem;flex-shrink:0;}
+.nav-spacer{flex:1;}
+.brand-pdf{color:#ef4444;font-weight:800;font-size:.95rem;letter-spacing:-.5px;}
+.brand-rest{font-weight:600;font-size:.95rem;}
+@media(max-width:430px){.brand-rest,.hide-xs{display:none!important;}}
+
+/* boutons actifs bien lisibles (le gris par défaut de « outline-secondary » ressemblait à un bouton grisé) ; boutons désactivés nettement atténués */
+#app-nav .btn-outline-secondary:not(:disabled):not(.active),#toolbar-area .btn-outline-secondary:not(:disabled):not(.active){color:var(--bs-body-color);border-color:var(--bs-secondary-color);}
+#app-nav .btn-outline-secondary:not(:disabled):not(.active):hover,#toolbar-area .btn-outline-secondary:not(:disabled):not(.active):hover{color:var(--bs-body-bg);}
+#app-nav .btn:disabled,#toolbar-area .btn:disabled,#toolbar-area input:disabled,#toolbar-area select:disabled{opacity:.3;}
+#toolbar-area{border-bottom:1px solid var(--bs-border-color);background:var(--bs-secondary-bg);}
+.tab-toolbar{display:flex;align-items:center;gap:.35rem;padding:.4rem .65rem;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap;}
+.tab-toolbar::-webkit-scrollbar{display:none;}
+.fcc{padding:2px 3px;height:30px;width:36px;}
+.pb-group{display:none;align-items:center;gap:.35rem;}
+.pb-group.show{display:flex;}
+.pb-lbl{font-size:.78rem;color:var(--bs-secondary-color);white-space:nowrap;}
+.pb-chk{display:flex;align-items:center;gap:.25rem;white-space:nowrap;}
+
+.color-tr-field{position:relative;display:inline-flex;align-items:center;}
+.tr-swatch{width:34px;height:30px;border-radius:4px;border:1px solid var(--bs-border-color);
+  background-image:
+    linear-gradient(45deg,#8a8f96 25%,transparent 25%),
+    linear-gradient(-45deg,#8a8f96 25%,transparent 25%),
+    linear-gradient(45deg,transparent 75%,#8a8f96 75%),
+    linear-gradient(-45deg,transparent 75%,#8a8f96 75%);
+  background-size:8px 8px;background-position:0 0,0 4px,4px -4px,-4px 0;background-color:#c8ccd1;
+  display:none;cursor:default;}
+
+.mode-sec{display:none;}
+#sec-editor.active{display:flex;flex-direction:column;min-height:100%;}
+#sec-manager.active{display:block;}
+
+.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:1rem;padding:5rem 2rem;text-align:center;flex:1;}
+.drop-zone{border:2px dashed var(--bs-border-color);border-radius:12px;
+  padding:1.4rem 2.5rem;cursor:pointer;transition:border-color .2s,background .2s;font-size:.93rem;}
+.drop-zone:hover,.drop-zone.over{border-color:var(--bs-primary);background:rgba(13,110,253,.07);}
+
+#ed-center{flex:1;min-width:fit-content;display:flex;justify-content:center;align-items:flex-start;padding:2rem;}
+#pdf-wrap{position:relative;display:inline-block;}
+#pdf-canvas{display:block;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 6px 28px rgba(0,0,0,.55);}
+#ann-layer{position:absolute;inset:0;pointer-events:none;}
+#ann-layer.m-text{pointer-events:all;cursor:crosshair;}
+#ann-layer.m-sig{pointer-events:all;cursor:cell;}
+#ann-layer.m-img{pointer-events:all;cursor:cell;}
+#ann-layer.m-shape{pointer-events:all;cursor:crosshair;}
+#ann-layer.m-sel{pointer-events:none;}
+.ann{position:absolute;user-select:none;pointer-events:all;touch-action:none;}
+.ann-txt{white-space:nowrap;padding:2px 4px;border:1px dashed transparent;border-radius:2px;cursor:move;line-height:1.2;}
+.ann-sig{cursor:move;border:1px dashed transparent;display:inline-block;}
+.ann-img{cursor:move;border:1px dashed transparent;display:inline-block;}
+.ann-shape{cursor:move;box-sizing:border-box;}
+.ann:hover .ann-txt,.ann.sel .ann-txt,.ann:hover .ann-sig,.ann.sel .ann-sig,.ann:hover .ann-img,.ann.sel .ann-img{border-color:var(--bs-primary);}
+.ann.sel .ann-shape{outline:1px dashed var(--bs-primary);outline-offset:2px;}
+.ann-del{position:absolute;top:-11px;right:-11px;width:22px;height:22px;background:var(--bs-danger);
+  border:none;border-radius:50%;color:#fff;font-size:14px;line-height:21px;text-align:center;
+  cursor:pointer;display:none;z-index:20;padding:0;}
+.ann:hover .ann-del,.ann.sel .ann-del{display:block;}
+.ann-rz{position:absolute;bottom:-8px;right:-8px;width:18px;height:18px;background:var(--bs-primary);
+  cursor:se-resize;border-radius:3px;display:none;}
+.ann:hover .ann-rz,.ann.sel .ann-rz{display:block;}
+.shape-draft{position:absolute;border:2px dashed var(--bs-primary);background:rgba(13,110,253,.12);pointer-events:none;}
+
+.inline-editor{position:absolute;outline:none;border:1.5px dashed var(--bs-primary);border-radius:3px;
+  padding:2px 5px;line-height:1.2;white-space:nowrap;cursor:text;z-index:200;min-width:24px;
+  user-select:text;touch-action:auto;pointer-events:all;}
+
+#sig-canvas{width:100%;height:auto;aspect-ratio:2/1;background:#fff;border-radius:6px;cursor:crosshair;touch-action:none;display:block;}
+
+.vault-grid-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.6rem;max-height:300px;overflow-y:auto;}
+.v-thumb{width:100%;height:64px;object-fit:contain;background:#fff;border-radius:4px;display:block;}
+.v-lock{width:100%;height:64px;display:flex;align-items:center;justify-content:center;background:var(--bs-tertiary-bg);border-radius:4px;font-size:1.8rem;}
+.v-card{cursor:pointer;transition:border-color .15s;}
+.v-card:hover{border-color:var(--bs-primary)!important;}
+
+#mgr-body{padding:16px 20px 24px;min-height:100%;}
+#pages-grid{display:flex;flex-wrap:wrap;gap:14px;}
+.pg-card{width:150px;background:var(--bs-tertiary-bg);border-radius:10px;overflow:hidden;
+  border:2px solid transparent;transition:all .2s;cursor:grab;position:relative;user-select:none;}
+.pg-card:active{cursor:grabbing;}
+.pg-card{-webkit-touch-callout:none;-webkit-user-select:none;}
+.pg-card:hover{border-color:var(--bs-primary);transform:translateY(-3px);box-shadow:0 8px 24px rgba(79,70,229,.22);}
+.pg-card.dragging{opacity:.35;border-color:var(--bs-info);transform:scale(.97);}
+.pg-card.sel{border-color:var(--bs-primary);box-shadow:0 0 0 3px rgba(13,110,253,.25);}
+#mgr-main{display:flex;gap:18px;align-items:flex-start;}
+#pages-grid{position:relative;flex:1;min-width:0;}
+#mgr-line{position:absolute;width:4px;background:var(--bs-success);border-radius:2px;pointer-events:none;display:none;z-index:5;}
+#mgr-prev{width:340px;flex-shrink:0;position:sticky;top:16px;border:1px solid var(--bs-border-color);border-radius:10px;
+  background:var(--bs-tertiary-bg);padding:10px;}
+#mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;min-height:200px;overflow:hidden;}
+#mgr-prev-img{max-width:100%;max-height:calc(100vh - 170px);display:none;}
+#mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
+#mgr-prev.hid{display:none!important;}
+#mgr-prev-img{cursor:zoom-in;}
+.pg-rot{width:22px;height:22px;border-radius:5px;background:var(--bs-secondary-bg);border:1px solid var(--bs-border-color);color:var(--bs-body-color);
+  cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0;}
+#mgr-hint button{font-size:.8rem;vertical-align:baseline;}
+@media (max-width:900px){
+  #mgr-main{flex-direction:column;gap:12px;}
+  #mgr-prev{width:100%;position:static;order:-1;}
+  #mgr-prev-box{min-height:120px;}
+  #mgr-prev-img{max-height:38vh;}
+  #mgr-body{padding:12px 10px 20px;}
+  .pg-card{width:calc(50% - 7px);}
+}
+@media(max-width:700px){
+  #app-nav{flex-wrap:wrap;row-gap:.35rem;}
+  .tab-toolbar{flex-wrap:wrap;overflow:visible;white-space:normal;row-gap:.35rem;}
+  .tab-toolbar .btn-group{flex-wrap:wrap;max-width:100%;}
+  .tab-toolbar .btn{padding:.2rem .45rem;font-size:.78rem;}
+}
+#mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
+#mgr-viewer.show{display:flex;}
+#mgr-v-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:var(--bs-tertiary-bg);border-bottom:1px solid var(--bs-border-color);}
+#mgr-v-title{flex:1 1 140px;min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px;}
+#mgr-v-wrap{position:relative;margin:auto;line-height:0;overflow:hidden;background:#fff;flex-shrink:0;}
+#mgr-v-wrap.cropping{touch-action:none;cursor:crosshair;}
+#mgr-v-img{display:block;user-select:none;-webkit-user-drag:none;}
+#mgr-v-box{position:absolute;display:none;border:2px solid #0d6efd;box-shadow:0 0 0 9999px rgba(0,0,0,.55);box-sizing:border-box;}
+#mgr-v-wrap.cropping #mgr-v-box{cursor:move;}
+#mgr-v-box i{position:absolute;width:20px;height:20px;background:#0d6efd;display:none;}
+#mgr-v-wrap.cropping #mgr-v-box i{display:block;}
+#mgr-v-box i[data-c=nw]{left:0;top:0;cursor:nwse-resize;}#mgr-v-box i[data-c=ne]{right:0;top:0;cursor:nesw-resize;}
+#mgr-v-box i[data-c=sw]{left:0;bottom:0;cursor:nesw-resize;}#mgr-v-box i[data-c=se]{right:0;bottom:0;cursor:nwse-resize;}
+.pg-thumb{width:100%;aspect-ratio:.707;background:var(--bs-body-bg);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
+.pg-thumb img{width:100%;height:100%;object-fit:contain;}
+.pg-ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s;font-size:1.5rem;}
+.pg-card:hover .pg-ov{opacity:1;}
+.pg-meta{padding:7px 8px 6px;display:flex;align-items:center;gap:4px;}
+.pg-num{font-size:.78rem;font-weight:700;color:var(--bs-primary);flex:1;}
+.pg-src{font-size:.68rem;color:var(--bs-secondary-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:80px;}
+.pg-del{width:22px;height:22px;border-radius:5px;background:var(--bs-danger);border:none;color:#fff;
+  cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+#mgr-strip{display:none;margin-bottom:14px;border:1px dashed var(--bs-border-color);border-radius:10px;
+  padding:9px 16px;text-align:center;cursor:pointer;font-size:.82rem;color:var(--bs-secondary-color);transition:all .2s;}
+#mgr-strip:hover,#mgr-strip.over{border-color:var(--bs-primary);color:var(--bs-primary-text-emphasis);}
+#mgr-strip.show{display:block;}
+#mgr-hint{display:none;padding:4px 0 12px;font-size:.8rem;color:var(--bs-secondary-color);}
+#mgr-hint.show{display:block;}
+</style>
+</head>
+<body>
+
+<nav id="app-nav">
+  <span style="flex-shrink:0;margin-right:.15rem;">
+    <span class="brand-pdf">PDF</span><span class="brand-rest"> Manager</span>
+  </span>
+  <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-1" id="btn-ver"
+          title="Version de l'application" style="font-size:.78rem;white-space:nowrap;flex-shrink:0"></button>
+
+  <select class="form-select form-select-sm" id="mode-sel" onchange="switchMode(this.value)"
+          style="width:auto;max-width:150px;flex-shrink:0;">
+    <option value="editor">Editor</option>
+    <option value="manager">Arrange</option>
+  </select>
+
+  <div class="tb-sep"></div>
+
+  <div id="nav-editor" class="align-items-center gap-1 flex-shrink-0" style="display:flex">
+    <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('ed-fi').click()">
+      Ouvrir
+    </button>
+    <input type="file" id="ed-fi" accept=".pdf" style="display:none">
+    <div class="tb-sep"></div>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="modChangePage(-1)" disabled>&lsaquo;</button>
+    <span id="page-info" class="text-muted small" style="min-width:38px;text-align:center;white-space:nowrap">-</span>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="modChangePage(1)"  disabled>&rsaquo;</button>
+  </div>
+
+  <div id="nav-manager" class="align-items-center gap-1 flex-shrink-0" style="display:none">
+    <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('mgr-fi').click()">
+      + Ajouter PDF
+    </button>
+    <input type="file" id="mgr-fi" accept=".pdf" multiple style="display:none">
+    <button class="btn btn-sm btn-outline-secondary" id="mgr-reset-btn" style="display:none" onclick="mgrReset()">
+      Vider
+    </button>
+  </div>
+
+  <div class="nav-spacer"></div>
+  <div class="tb-sep"></div>
+  <button class="btn btn-sm btn-outline-success" id="btn-export" onclick="doExport()" disabled>
+    Exporter
+  </button>
+  <div class="btn-group btn-group-sm" id="export-mgr" style="display:none">
+    <button type="button" class="btn btn-outline-success dropdown-toggle" id="btn-export-mgr" data-bs-toggle="dropdown" disabled>Exporter</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item" href="#" onclick="mgrExport();return false">PDF assemble (un seul fichier)</a></li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item" href="#" onclick="mgrExtract('pdf');return false">Un PDF par page</a></li>
+      <li><a class="dropdown-item" href="#" onclick="mgrExtract('jpg');return false">Un JPG par page</a></li>
+    </ul>
+  </div>
+</nav>
+
+<div id="toolbar-area" class="border-bottom bg-body-secondary">
+  <div class="tab-toolbar">
+
+    <div class="btn-group btn-group-sm flex-shrink-0">
+      <button id="btn-t-sel" class="btn btn-outline-secondary active" onclick="setTool('select')" title="Selection / Deplacer">
+        Selection
+      </button>
+      <button id="btn-t-txt" class="btn btn-outline-secondary" onclick="setTool('text')" title="Ajouter du texte">
+        Texte
+      </button>
+      <button id="btn-t-rect" class="btn btn-outline-secondary" onclick="setTool('rect')" title="Inserer un rectangle">
+        Rectangle
+      </button>
+      <button id="btn-t-ell" class="btn btn-outline-secondary" onclick="setTool('ellipse')" title="Inserer une ellipse">
+        Ellipse
+      </button>
+      <button id="btn-t-img" class="btn btn-outline-secondary" onclick="document.getElementById('img-fi').click()" title="Inserer une image">
+        Image
+      </button>
+      <input type="file" id="img-fi" accept="image/*" style="display:none">
+      <button id="btn-t-sig" class="btn btn-outline-secondary" onclick="openSigDraw()" title="Signatures : dessiner une signature ou choisir dans le coffre">
+        Signatures
+      </button>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <div id="pb-color-main" class="align-items-center gap-1 flex-shrink-0" style="display:none">
+      <label class="pb-lbl" id="lbl-color">Couleur</label>
+      <input type="color" id="global-color" class="form-control fcc form-control-sm" value="#000000" oninput="onColorChange(this.value)">
+    </div>
+
+    <div class="tb-sep" id="sep-after-color" style="display:none"></div>
+
+    <div id="pb-text" class="pb-group">
+      <select class="form-select form-select-sm flex-shrink-0" id="prop-font" onchange="onPropChange()" style="width:104px">
+        <option value="Arial">Arial</option>
+        <option value="Helvetica">Helvetica</option>
+        <option value="TimesRoman">Times Roman</option>
+        <option value="Courier">Courier</option>
+      </select>
+      <input type="number" id="prop-size" class="form-control form-control-sm flex-shrink-0"
+             min="5" max="120" value="14" step="1" oninput="onPropChange()" style="width:52px" title="Taille (pt)">
+
+      <div class="btn-group btn-group-sm flex-shrink-0">
+        <button id="txt-bold" class="btn btn-outline-secondary" onclick="toggleTextStyle('bold')" title="Gras"><b>G</b></button>
+        <button id="txt-italic" class="btn btn-outline-secondary" onclick="toggleTextStyle('italic')" title="Italique"><i>I</i></button>
+        <button id="txt-underline" class="btn btn-outline-secondary" onclick="toggleTextStyle('underline')" title="Souligne"><u>S</u></button>
+      </div>
+
+      <div class="tb-sep"></div>
+
+      <span class="pb-lbl">Fond</span>
+      <div class="color-tr-field">
+        <input type="color" id="txt-bg-color" class="form-control fcc form-control-sm" value="#ffff00" oninput="onTextBgColor(this.value)">
+        <div class="tr-swatch" id="txt-bg-tr"></div>
+      </div>
+      <div class="pb-chk">
+        <input type="checkbox" id="txt-bg-transparent" class="form-check-input mt-0" checked onchange="onTextBgTransparent(this.checked)">
+        <label class="pb-lbl" for="txt-bg-transparent">Transparent</label>
+      </div>
+
+      <span class="pb-lbl d-none d-xl-inline" style="opacity:.6;margin-left:.3rem">Cliquez sur le PDF, double-clic pour modifier</span>
+    </div>
+
+    <div id="pb-shape" class="pb-group">
+      <label class="pb-lbl">Trait</label>
+      <input type="color" id="shp-stroke" class="form-control fcc form-control-sm" value="#0d6efd" oninput="onShapeStroke(this.value)">
+      <input type="number" id="shp-stroke-w" class="form-control form-control-sm" min="0" max="40" step="0.5"
+             value="2" oninput="onShapeStrokeW(this.value)" style="width:54px" title="Epaisseur (pt)">
+
+      <div class="tb-sep"></div>
+
+      <span class="pb-lbl">Fond</span>
+      <div class="color-tr-field">
+        <input type="color" id="shp-fill" class="form-control fcc form-control-sm" value="#0d6efd" oninput="onShapeFill(this.value)">
+        <div class="tr-swatch" id="shp-fill-tr"></div>
+      </div>
+      <div class="pb-chk">
+        <input type="checkbox" id="shp-fill-transparent" class="form-check-input mt-0" checked onchange="onShapeFillTransparent(this.checked)">
+        <label class="pb-lbl" for="shp-fill-transparent">Transparent</label>
+      </div>
+
+      <span class="pb-lbl d-none d-xl-inline" style="opacity:.6;margin-left:.3rem">Glissez sur le PDF pour dessiner</span>
+    </div>
+
+  </div>
+</div>
+
+<div id="main">
+  <div id="sec-editor" class="mode-sec active">
+    <div id="ed-center">
+      <div class="empty-state" id="ed-empty">
+        <div style="font-size:4rem;opacity:.18">&#128221;</div>
+        <h4 class="text-body-secondary fw-semibold">Aucun document ouvert</h4>
+        <p class="text-body-secondary small mb-1">Ouvrez un PDF pour apposer du texte, des formes, une image ou votre signature.</p>
+        <div class="drop-zone" id="ed-dz" onclick="document.getElementById('ed-fi').click()">
+          Cliquez ici ou glissez un PDF
+        </div>
+      </div>
+      <div id="pdf-wrap" style="display:none">
+        <canvas id="pdf-canvas"></canvas>
+        <div id="ann-layer"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="sec-manager" class="mode-sec">
+    <div id="mgr-body">
+      <div class="empty-state" id="mgr-empty">
+        <div style="font-size:4rem;opacity:.18">&#128194;</div>
+        <h4 class="text-body-secondary fw-semibold">Aucun document charge</h4>
+        <p class="text-body-secondary small mb-1">Chargez des PDF pour les fusionner, reorganiser ou extraire des pages.</p>
+        <div class="drop-zone" id="mgr-dz" onclick="document.getElementById('mgr-fi').click()">
+          Cliquez ici ou glissez vos PDF
+        </div>
+      </div>
+      <div id="mgr-pages" style="display:none">
+        <div id="mgr-hint">Glissez les vignettes (un trait indique la position) pour reorganiser - clic = apercu fixe (double-clic : grand affichage ; au doigt : appui long puis glisser) - utilisez la croix pour supprimer une page
+          <button type="button" class="btn btn-link p-0 ms-2" id="mgr-prev-toggle" onclick="mgrTogglePrev()"></button></div>
+        <div id="mgr-strip">+ Ajouter d'autres fichiers PDF (clic ou glisser-deposer)</div>
+        <div id="mgr-main">
+          <div id="pages-grid"><div id="mgr-line"></div></div>
+          <div id="mgr-prev">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small fw-semibold">Apercu</span>
+              <span><button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="mgrOpenViewer()">Agrandir</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="mgrTogglePrev()">Masquer</button></span>
+            </div>
+            <div id="mgr-prev-box"><img id="mgr-prev-img" alt="Apercu de la page"><span id="mgr-prev-ph" class="small text-body-secondary p-3 text-center">Survolez une page pour l'apercevoir, cliquez pour la garder affichee</span></div>
+            <div id="mgr-prev-cap"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="mgr-viewer">
+  <div id="mgr-v-bar">
+    <span id="mgr-v-title"></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(-1)" title="Page precedente">&lsaquo;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(1)" title="Page suivante">&rsaquo;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,-90)" title="Rotation a gauche">&#8634;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVCropClear()">Sans recadrage</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(-1)" title="Reduire">&minus;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(0)" title="Ajuster a la fenetre">Ajuster</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(1)" title="Agrandir">+</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="mgrCloseViewer()">Fermer</button>
+  </div>
+  <div id="mgr-v-body"><div id="mgr-v-wrap"><img id="mgr-v-img" alt="Page"><div id="mgr-v-box"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div></div>
+</div>
+
+<div class="modal fade" id="sigModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
+  <div class="modal-dialog modal-lg"><div class="modal-content">
+    <div class="modal-header py-2">
+      <h6 class="modal-title">Signatures</h6>
+      <button type="button" class="btn-close" onclick="closeSigDraw()"></button>
+    </div>
+    <div class="modal-body">
+      <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item"><button class="nav-link active" id="sig-tab-vault" data-bs-toggle="tab" data-bs-target="#sig-pane-vault" type="button" role="tab">Coffre</button></li>
+        <li class="nav-item"><button class="nav-link" id="sig-tab-draw" data-bs-toggle="tab" data-bs-target="#sig-pane-draw" type="button" role="tab">Dessiner</button></li>
+      </ul>
+      <div class="tab-content">
+        <div class="tab-pane fade show active" id="sig-pane-vault" role="tabpanel">
+          <div id="vault-grid" class="vault-grid-c mb-3"></div>
+          <div class="d-flex align-items-center gap-2 pt-2 border-top">
+            <small class="text-muted me-auto" id="vault-hint-txt"></small>
+            <button class="btn btn-sm btn-outline-secondary" onclick="exportVaultJSON()">Export JSON</button>
+            <label class="btn btn-sm btn-outline-secondary mb-0">Import JSON
+              <input type="file" accept=".json" style="display:none" onchange="importVaultJSON(event)">
+            </label>
+          </div>
+        </div>
+        <div class="tab-pane fade" id="sig-pane-draw" role="tabpanel">
+          <canvas id="sig-canvas" width="800" height="400"></canvas>
+          <div class="row g-2 mt-2 align-items-center">
+            <div class="col-auto btn-group btn-group-sm" role="group" aria-label="Outil de dessin">
+              <input type="radio" class="btn-check" name="sig-tool" id="sig-tool-pen" autocomplete="off" checked onchange="setSigTool('pen')">
+              <label class="btn btn-outline-secondary" for="sig-tool-pen">Stylo</label>
+              <input type="radio" class="btn-check" name="sig-tool" id="sig-tool-eraser" autocomplete="off" onchange="setSigTool('eraser')">
+              <label class="btn btn-outline-secondary" for="sig-tool-eraser">Gomme</label>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-pen-opts">
+              <label class="form-label mb-0 small text-muted">Encre</label>
+              <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000080" oninput="onSigColor(this.value)">
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-width-opts">
+              <label class="form-label mb-0 small text-muted">Epaisseur</label>
+              <input type="range" class="form-range" id="sig-width" min="0.5" max="10" step="0.5" value="2.5" oninput="onSigWidth(this.value)" style="width:120px">
+              <span id="sig-w-lbl" class="text-muted small" style="min-width:32px">2.5</span>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-eraser-opts" style="display:none!important">
+              <label class="form-label mb-0 small text-muted">Taille de la gomme</label>
+              <input type="range" class="form-range" id="sig-eraser-w" min="4" max="80" step="2" value="16" oninput="onEraserWidth(this.value)" style="width:120px">
+              <span id="sig-e-lbl" class="text-muted small" style="min-width:32px">16</span>
+            </div>
+            <div class="col d-flex justify-content-end gap-2">
+              <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Tout effacer</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="toggleSigSave()">Vers coffre</button>
+              <button class="btn btn-sm btn-primary" id="sig-use" onclick="confirmSig()">Utiliser</button>
+            </div>
+          </div>
+          <div id="sig-save-sec" class="border-top mt-3 pt-3" style="display:none">
+            <p class="small text-muted mb-2">Sauvegarder dans le coffre</p>
+            <div class="row g-2">
+              <div class="col"><input type="text" class="form-control form-control-sm" id="sig-save-name" placeholder="Nom..."></div>
+              <div class="col"><input type="password" class="form-control form-control-sm" id="sig-save-pw" placeholder="Mot de passe (vide : non protégée)"></div>
+              <div class="col-auto d-flex gap-2">
+                <button class="btn btn-sm btn-primary" onclick="saveToVault(false)">Confirmer</button>
+                <button class="btn btn-sm btn-outline-primary" id="sig-replace" style="display:none" onclick="saveToVault(true)">Remplacer l'original</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer py-2">
+      <button class="btn btn-sm btn-outline-secondary" onclick="closeSigDraw()">Fermer</button>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="unlockModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-sm"><div class="modal-content">
+    <div class="modal-header py-2"><h6 class="modal-title">Signature protegee</h6></div>
+    <div class="modal-body">
+      <p class="small text-muted mb-2" id="unlock-lbl"></p>
+      <input type="password" class="form-control form-control-sm" id="unlock-pw"
+             placeholder="Mot de passe..." onkeydown="if(event.key==='Enter')unlockEntry()">
+      <div class="text-danger small mt-1" id="unlock-err" style="display:none">Mot de passe incorrect</div>
+    </div>
+    <div class="modal-footer py-2">
+      <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+      <button class="btn btn-sm btn-primary" onclick="unlockEntry()">Deverrouiller</button>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="updModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header py-2">
+      <h6 class="modal-title">Mise &agrave; jour de l'application</h6>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body small" id="upd-body"></div>
+    <div class="modal-footer py-2" id="upd-foot"></div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="exportModal" tabindex="-1">
+  <div class="modal-dialog modal-sm"><div class="modal-content">
+    <div class="modal-header py-2">
+      <h6 class="modal-title">PDF exporte</h6>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body text-center py-3">
+      <p class="text-muted small mb-3">Si le telechargement n'a pas demarre :</p>
+      <a id="export-dl" href="#" download="document_annote.pdf" class="btn btn-success btn-sm">Telecharger le PDF</a>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="confirmModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-sm"><div class="modal-content">
+    <div class="modal-header py-2"><h6 class="modal-title" id="confirm-title">Confirmation</h6></div>
+    <div class="modal-body"><p class="mb-0" id="confirm-msg"></p></div>
+    <div class="modal-footer py-2">
+      <button class="btn btn-sm btn-outline-secondary" id="confirm-cancel">Annuler</button>
+      <button class="btn btn-sm btn-danger" id="confirm-ok">Confirmer</button>
+    </div>
+  </div></div>
+</div>
+
+<script>
+'use strict';
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+var bsSig, bsUnlock, bsExport, bsConfirm;
+document.addEventListener('DOMContentLoaded', function() {
+  bsSig    = new bootstrap.Modal(document.getElementById('sigModal'),   {backdrop:'static',keyboard:false});
+  bsUnlock = new bootstrap.Modal(document.getElementById('unlockModal'),{backdrop:'static'});
+  bsExport = new bootstrap.Modal(document.getElementById('exportModal'));
+  bsConfirm= new bootstrap.Modal(document.getElementById('confirmModal'),{backdrop:'static'});
+  initSigPad();
+  refreshToolbarState();
+  loadVaultFromStorage();
+  applyTransparentUI('txt-bg-color','txt-bg-tr', true);
+  applyTransparentUI('shp-fill','shp-fill-tr', true);
+  setTool('select');
+  mgrInit();
+  initImgInput();
+});
+
+var currentMode = 'editor';
+function switchMode(m) {
+  if (activeEditor) commitEditor(false);
+  currentMode = m;
+  var secs = document.querySelectorAll('.mode-sec');
+  for (var i=0;i<secs.length;i++) secs[i].classList.remove('active');
+  document.getElementById('sec-' + m).classList.add('active');
+  document.getElementById('toolbar-area').style.display = m === 'editor' ? '' : 'none';
+  document.getElementById('nav-editor').style.display   = m === 'editor' ? 'flex' : 'none';
+  document.getElementById('nav-manager').style.display  = m === 'manager' ? 'flex' : 'none';
+  document.getElementById('btn-export').style.display   = m === 'manager' ? 'none' : '';
+  document.getElementById('export-mgr').style.display   = m === 'manager' ? '' : 'none';
+  refreshExportBtn();
+}
+/* Nom du PDF exporté.
+   Éditeur : « <nom du document importé>_annote.pdf ».
+   Arrange : un seul document source : « <nom>_arrange.pdf » ; plusieurs : « <A>_merge.pdf », A étant le premier
+   document dans l'ordre des pages du résultat.
+   Caractères interdits des noms de fichiers retirés, longueur limitée. */
+function cleanName(n, max) {
+  n = String(n||'').replace(/\.pdf$/i,'').replace(/[\\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+  return n.length>max ? n.slice(0,max).trim() : n;
+}
+function exportName(mode) {
+  if (mode==='editor') {
+    var b = cleanName(modName, 100).replace(/_annote$/i,'');
+    return (b||'document') + '_annote.pdf';
+  }
+  var names = [];
+  mgrPages.forEach(function(p){ var n = cleanName(p.name, 60); if (n && names.indexOf(n)<0) names.push(n); });
+  if (names.length<=1) return (names[0]||'document').replace(/_arrange$/i,'') + '_arrange.pdf';
+  return names[0].replace(/_merge$/i,'') + '_merge.pdf';
+}
+function doExport() { if (currentMode === 'editor') edExport(); else mgrExport(); }
+/* outils de la barre grisés tant qu'aucun PDF n'est chargé dans l'éditeur */
+function refreshToolbarState() {
+  var els = document.querySelectorAll('#toolbar-area button, #toolbar-area input, #toolbar-area select');
+  for (var i=0;i<els.length;i++) els[i].disabled = !modDoc && els[i].id!=='btn-t-sig';   /* « Signatures » reste actif : gestion du coffre */
+}
+function refreshExportBtn() {
+  refreshToolbarState();
+  document.getElementById('btn-export').disabled =
+    currentMode === 'editor' ? !modBytes : mgrPages.length === 0;
+  document.getElementById('btn-export-mgr').disabled = mgrPages.length === 0;
+}
+
+var modDoc = null, modBytes = null, modPage = 1, modTotal = 0, modName = '';
+var anns = {}, vps = {}, activeTool = 'select', pendingSig = null, pendingImg = null, selId = null, uid = 0;
+var activeEditor = null, edClickListener = null, justCommitted = false;
+var measureCv = null;
+
+var curBold = false, curItalic = false, curUnderline = false;
+
+var FONTS = {
+  Arial:      'Arial,Helvetica,sans-serif',
+  Helvetica:  'Helvetica,Arial,sans-serif',
+  TimesRoman: '"Times New Roman",Times,serif',
+  Courier:    '"Courier New",Courier,monospace'
+};
+
+function measureTextWidth(text, font, sizePx, bold, italic) {
+  if (!measureCv) measureCv = document.createElement('canvas');
+  var ctx = measureCv.getContext('2d');
+  var w = bold ? 'bold ' : ''; var it = italic ? 'italic ' : '';
+  ctx.font = it + w + sizePx + 'px ' + (FONTS[font] || FONTS.Arial);
+  return ctx.measureText(text || ' ').width;
+}
+
+var rzTimer;
+window.addEventListener('resize', function() {
+  clearTimeout(rzTimer);
+  rzTimer = setTimeout(function() { if (modDoc && currentMode==='editor') renderPage(modPage); }, 280);
+});
+
+document.addEventListener('dragover', function(e){ e.preventDefault(); });
+document.addEventListener('drop', function(e) {
+  e.preventDefault();
+  if (currentMode !== 'editor') return;
+  document.getElementById('ed-dz').classList.remove('over');
+  var f = e.dataTransfer && e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') loadPDF(f);
+});
+document.getElementById('ed-dz').addEventListener('dragover', function(e){ e.preventDefault(); e.currentTarget.classList.add('over'); });
+document.getElementById('ed-dz').addEventListener('dragleave', function(e){ e.currentTarget.classList.remove('over'); });
+document.getElementById('ed-fi').addEventListener('change', function(e){ if (e.target.files[0]) loadPDF(e.target.files[0]); });
+
+function loadPDF(file) {
+  modName = file.name;
+  file.arrayBuffer().then(function(buf) {
+    modBytes = new Uint8Array(buf.slice(0));
+    return pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
+  }).then(function(doc) {
+    modDoc = doc;
+    modTotal = modDoc.numPages; modPage=1; anns={}; vps={}; selId=null;
+    document.getElementById('ed-empty').style.display = 'none';
+    document.getElementById('pdf-wrap').style.display = 'inline-block';
+    document.getElementById('btn-prev').disabled = false;
+    document.getElementById('btn-next').disabled = false;
+    return renderPage(modPage);
+  }).then(function() {
+    updateNav(); refreshExportBtn();
+    toast(file.name + (modTotal>1 ? (' - ' + modTotal + ' pages') : ''), 'success');
+  }).catch(function(e) { toast('Erreur chargement : '+e.message,'danger'); });
+}
+
+function renderPage(n) {
+  return modDoc.getPage(n).then(function(page) {
+    var dpr  = window.devicePixelRatio || 1;
+    var bvp  = page.getViewport({scale:1});
+    var aw   = document.getElementById('main').clientWidth - 48;
+    var ds   = Math.min(1.5, aw>100 ? aw/bvp.width : 1.5);
+    var vp   = page.getViewport({scale: ds*dpr});
+    var cv   = document.getElementById('pdf-canvas');
+    cv.width=vp.width; cv.height=vp.height;
+    cv.style.width  = Math.round(vp.width /dpr)+'px';
+    cv.style.height = Math.round(vp.height/dpr)+'px';
+    var ncw = Math.round(vp.width/dpr), nch = Math.round(vp.height/dpr), old = vps[n];
+    /* la fenêtre a changé de taille : la page est re-rendue à une autre échelle, les éléments suivent (sinon décalage à l'export) */
+    if (old && old.cw && old.cw !== ncw) {
+      var f = ncw/old.cw;
+      (anns[n]||[]).forEach(function(a){
+        a.x*=f; a.y*=f;
+        if (a.w!=null) a.w*=f; if (a.h!=null) a.h*=f;
+        if (a.type==='text') { a.size*=f; if (a.mw) a.mw*=f; }
+        if (a.type==='shape' && a.strokeWidth) a.strokeWidth*=f;
+      });
+    }
+    vps[n]={cw:ncw,ch:nch};
+    return page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+  }).then(function(){ rebuildLayer(n); });
+}
+
+function rebuildLayer(pn) {
+  var L = document.getElementById('ann-layer');
+  L.innerHTML='';
+  (anns[pn]||[]).forEach(function(a){ L.appendChild(mkEl(a)); });
+  applyMode();
+}
+
+function applyTxtStyle(el, a) {
+  el.style.fontWeight = a.bold ? '700' : '400';
+  el.style.fontStyle  = a.italic ? 'italic' : 'normal';
+  el.style.textDecoration = a.underline ? 'underline' : 'none';
+}
+
+function mkEl(a) {
+  var w = document.createElement('div');
+  w.className='ann'; w.dataset.id=a.id;
+  w.style.left=a.x+'px'; w.style.top=a.y+'px';
+
+  if (a.type==='text') {
+    var d = document.createElement('div');
+    d.className='ann-txt';
+    d.style.fontSize=a.size+'px'; d.style.color=a.color;
+    d.style.fontFamily=FONTS[a.font]||FONTS.Arial;
+    d.style.backgroundColor = a.bgEnabled ? a.bgColor : 'transparent';
+    applyTxtStyle(d, a);
+    d.textContent=a.text; w.appendChild(d);
+    w.addEventListener('dblclick', function(e){ e.stopPropagation(); showInlineEditor(a.x, a.y, a); });
+    var rzT=document.createElement('div'); rzT.className='ann-rz';
+    rzT.addEventListener('mousedown', function(e){e.stopPropagation();resizeTxt(e,a,d);});
+    rzT.addEventListener('touchstart', function(e){e.stopPropagation();e.preventDefault();resizeTxt(e,a,d);},{passive:false});
+    w.appendChild(rzT);
+  } else if (a.type==='signature' || a.type==='image') {
+    var d2=document.createElement('div'); d2.className = a.type==='signature' ? 'ann-sig' : 'ann-img';
+    var img=document.createElement('img');
+    img.src=a.dataUrl; img.draggable=false;
+    img.style.width=a.w+'px'; img.style.height=a.h+'px';
+    d2.appendChild(img); w.appendChild(d2);
+    var rzI=document.createElement('div'); rzI.className='ann-rz';
+    rzI.addEventListener('mousedown',  function(e){e.stopPropagation();resizeImgLike(e,a,img);});
+    rzI.addEventListener('touchstart', function(e){e.stopPropagation();e.preventDefault();resizeImgLike(e,a,img);},{passive:false});
+    w.appendChild(rzI);
+  } else if (a.type==='shape') {
+    var d3=document.createElement('div'); d3.className='ann-shape';
+    d3.style.width=a.w+'px'; d3.style.height=a.h+'px';
+    d3.style.borderRadius = a.shape==='ellipse' ? '50%' : '0';
+    d3.style.border = a.strokeWidth>0 ? (a.strokeWidth+'px solid '+a.stroke) : 'none';
+    d3.style.background = a.fillEnabled ? a.fill : 'transparent';
+    w.appendChild(d3);
+    var rzS=document.createElement('div'); rzS.className='ann-rz';
+    rzS.addEventListener('mousedown',  function(e){e.stopPropagation();resizeShape(e,a,d3);});
+    rzS.addEventListener('touchstart', function(e){e.stopPropagation();e.preventDefault();resizeShape(e,a,d3);},{passive:false});
+    w.appendChild(rzS);
+  }
+
+  var del=document.createElement('button');
+  del.className='ann-del'; del.textContent='X';
+  del.addEventListener('click',      function(e){e.stopPropagation();removeAnn(a.id);});
+  del.addEventListener('touchstart', function(e){e.stopPropagation();e.preventDefault();removeAnn(a.id);},{passive:false});
+  w.appendChild(del);
+
+  w.addEventListener('mousedown', function(e){
+    if (e.target.classList.contains('ann-del')||e.target.classList.contains('ann-rz')) return;
+    if (activeTool!=='select') return;
+    e.stopPropagation(); selectAnn(a.id); doDrag(e,a,w);
+  });
+  w.addEventListener('touchstart', function(e){
+    if (e.target.classList.contains('ann-del')||e.target.classList.contains('ann-rz')) return;
+    if (activeTool!=='select') return;
+    e.stopPropagation(); e.preventDefault(); selectAnn(a.id); doDrag(e,a,w);
+  },{passive:false});
+
+  if (a.id===selId) w.classList.add('sel');
+  return w;
+}
+
+function initImgInput() {
+  document.getElementById('img-fi').addEventListener('change', function(e) {
+    var file = e.target.files[0]; e.target.value='';
+    if (!file) return;
+    normalizeImageToPng(file).then(function(norm) {
+      pendingImg = norm;
+      activeTool = 'image';
+      ['btn-t-sel','btn-t-txt','btn-t-rect','btn-t-ell','btn-t-sig'].forEach(function(id){
+        var el = document.getElementById(id); if (el) el.classList.remove('active');
+      });
+      var btn = document.getElementById('btn-t-img'); if (btn) btn.classList.add('active');
+      updatePropBar('image');
+      applyMode();
+      toast('Cliquez sur le document pour placer l\u2019image');
+    }).catch(function(){ toast('Image invalide','danger'); });
+  });
+}
+function normalizeImageToPng(file) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onload = function() {
+      var img = new Image();
+      img.onload = function() {
+        var maxW = 260;
+        var scale = img.width > maxW ? maxW/img.width : 1;
+        var w = Math.round(img.width*scale), h = Math.round(img.height*scale);
+        var cv = document.createElement('canvas'); cv.width=w; cv.height=h;
+        cv.getContext('2d').drawImage(img,0,0,w,h);
+        resolve({dataUrl: cv.toDataURL('image/png'), w:w, h:h});
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function showInlineEditor(x, y, existingAnn) {
+  if (activeEditor) commitEditor(false);
+
+  var layer = document.getElementById('ann-layer');
+  var font  = existingAnn ? existingAnn.font  : document.getElementById('prop-font').value;
+  var size  = existingAnn ? existingAnn.size  : Math.max(5, parseFloat(document.getElementById('prop-size').value)||14);
+  var color = existingAnn ? existingAnn.color : document.getElementById('global-color').value;
+  var bgEn  = existingAnn ? !!existingAnn.bgEnabled : !document.getElementById('txt-bg-transparent').checked;
+  var bgCol = existingAnn ? (existingAnn.bgColor||'#ffff00') : document.getElementById('txt-bg-color').value;
+  var bold  = existingAnn ? !!existingAnn.bold      : curBold;
+  var ital  = existingAnn ? !!existingAnn.italic    : curItalic;
+  var undl  = existingAnn ? !!existingAnn.underline : curUnderline;
+
+  if (existingAnn) {
+    var elPrev = document.querySelector('.ann[data-id="'+existingAnn.id+'"]');
+    if (elPrev) elPrev.style.visibility='hidden';
+  }
+
+  var ed = document.createElement('div');
+  ed.className='inline-editor';
+  ed.contentEditable='true';
+  ed.style.left = x+'px'; ed.style.top = y+'px';
+  ed.style.fontSize = size+'px'; ed.style.color = color;
+  ed.style.fontFamily = FONTS[font]||FONTS.Arial;
+  ed.style.fontWeight = bold ? '700' : '400';
+  ed.style.fontStyle  = ital ? 'italic' : 'normal';
+  ed.style.textDecoration = undl ? 'underline' : 'none';
+  ed.style.backgroundColor = bgEn ? bgCol : 'rgba(13,110,253,.09)';
+  if (existingAnn) ed.textContent = existingAnn.text;
+
+  layer.appendChild(ed);
+  /* nouveau texte : le clic donne le coin inférieur gauche du champ (le champ s'élève au-dessus du clic) */
+  var by = null;
+  if (!existingAnn) { by = y; y = Math.max(0, by - ed.offsetHeight); ed.style.top = y+'px'; }
+  ed.focus();
+
+  if (existingAnn && ed.textContent) {
+    var r=document.createRange(); r.selectNodeContents(ed);
+    var s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+
+  activeEditor = {el:ed, existingAnn:existingAnn, x:x, y:y, by:by, font:font, size:size, color:color, bgEn:bgEn, bgCol:bgCol, bold:bold, italic:ital, underline:undl};
+
+  ed.addEventListener('keydown', function(e) {
+    if (e.key==='Enter'&&!e.shiftKey){e.preventDefault();commitEditor(false);}
+    if (e.key==='Escape'){cancelEditor();}
+    e.stopPropagation();
+  }, true);
+
+  setTimeout(function() {
+    edClickListener = function(e) {
+      var toolbar = document.getElementById('toolbar-area');
+      var navbar  = document.getElementById('app-nav');
+      if (toolbar.contains(e.target) || navbar.contains(e.target)) return;
+      if (!ed.contains(e.target)) commitEditor(true);
+    };
+    document.addEventListener('pointerdown', edClickListener, true);
+  }, 150);
+}
+
+function applyEditorStyle() {
+  if (!activeEditor) return;
+  var ed = activeEditor.el;
+  ed.style.fontFamily = FONTS[activeEditor.font]||FONTS.Arial;
+  ed.style.fontSize = activeEditor.size+'px';
+  ed.style.color = activeEditor.color;
+  ed.style.fontWeight = activeEditor.bold ? '700' : '400';
+  ed.style.fontStyle  = activeEditor.italic ? 'italic' : 'normal';
+  ed.style.textDecoration = activeEditor.underline ? 'underline' : 'none';
+  ed.style.backgroundColor = activeEditor.bgEn ? activeEditor.bgCol : 'rgba(13,110,253,.09)';
+  if (activeEditor.by!=null) { activeEditor.y = Math.max(0, activeEditor.by - ed.offsetHeight); ed.style.top = activeEditor.y+'px'; }   /* le bas reste au point cliqué */
+}
+function refocusEditor() {
+  if (!activeEditor) return;
+  var ed = activeEditor.el;
+  ed.focus();
+  var r=document.createRange(); r.selectNodeContents(ed); r.collapse(false);
+  var s=window.getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+function commitEditor(switchToSelect) {
+  if (!activeEditor) return;
+  if (edClickListener) { document.removeEventListener('pointerdown', edClickListener, true); edClickListener=null; }
+
+  var ed = activeEditor.el, existingAnn = activeEditor.existingAnn;
+  var x=activeEditor.x, y=activeEditor.y, font=activeEditor.font, size=activeEditor.size, color=activeEditor.color;
+  var bgEn=activeEditor.bgEn, bgCol=activeEditor.bgCol, bold=activeEditor.bold, italic=activeEditor.italic, underline=activeEditor.underline;
+  var text = ed.textContent.trim();
+  activeEditor = null;
+
+  if (existingAnn) {
+    var annEl = document.querySelector('.ann[data-id="'+existingAnn.id+'"]');
+    if (annEl) annEl.style.visibility='';
+  }
+  ed.remove();
+
+  if (!text) { if (switchToSelect) setTool('select'); return; }
+
+  justCommitted = true;
+  setTimeout(function(){ justCommitted=false; }, 250);
+
+  if (existingAnn) {
+    existingAnn.text = text;
+    existingAnn.font = font; existingAnn.size = size; existingAnn.color = color;
+    existingAnn.bold = bold; existingAnn.italic = italic; existingAnn.underline = underline;
+    existingAnn.bgEnabled = bgEn; existingAnn.bgColor = bgCol;
+    existingAnn.mw = measureTextWidth(text, font, size, bold, italic);
+    rebuildLayer(modPage);
+    selectAnn(existingAnn.id);
+  } else {
+    var mw = measureTextWidth(text, font, size, bold, italic);
+    addAnn({type:'text', x:x, y:y, text:text, size:size, color:color, font:font, bgEnabled:bgEn, bgColor:bgCol, bold:bold, italic:italic, underline:underline, mw:mw});
+  }
+
+  if (switchToSelect) setTool('select');
+}
+
+function cancelEditor() {
+  if (!activeEditor) return;
+  if (edClickListener) { document.removeEventListener('pointerdown', edClickListener, true); edClickListener=null; }
+  var ed = activeEditor.el, existingAnn = activeEditor.existingAnn;
+  activeEditor = null;
+  if (existingAnn) {
+    var annEl = document.querySelector('.ann[data-id="'+existingAnn.id+'"]');
+    if (annEl) annEl.style.visibility='';
+  }
+  ed.remove();
+  setTool('select');
+}
+
+function toggleTextStyle(prop) {
+  if (activeEditor) {
+    activeEditor[prop] = !activeEditor[prop];
+    applyEditorStyle();
+    refocusEditor();
+    syncTextStyleButtons(activeEditor);
+    return;
+  }
+  if (selId !== null) {
+    var a = getAnn(selId);
+    if (a && a.type === 'text') {
+      a[prop] = !a[prop];
+      a.mw = measureTextWidth(a.text, a.font, a.size, a.bold, a.italic);
+      var el = document.querySelector('.ann[data-id="'+selId+'"] .ann-txt');
+      if (el) applyTxtStyle(el, a);
+      syncTextStyleButtons(a);
+      return;
+    }
+  }
+  if (prop==='bold') curBold=!curBold;
+  if (prop==='italic') curItalic=!curItalic;
+  if (prop==='underline') curUnderline=!curUnderline;
+  syncTextStyleButtons({bold:curBold,italic:curItalic,underline:curUnderline});
+}
+function syncTextStyleButtons(s) {
+  var b=document.getElementById('txt-bold'); if (b) b.classList.toggle('active', !!s.bold);
+  var i=document.getElementById('txt-italic'); if (i) i.classList.toggle('active', !!s.italic);
+  var u=document.getElementById('txt-underline'); if (u) u.classList.toggle('active', !!s.underline);
+}
+
+function applyTransparentUI(colorId, swatchId, transparent) {
+  var input = document.getElementById(colorId);
+  var sw    = document.getElementById(swatchId);
+  if (!input || !sw) return;
+  input.style.display = transparent ? 'none' : '';
+  sw.style.display     = transparent ? 'inline-block' : 'none';
+}
+function onTextBgTransparent(checked) {
+  applyTransparentUI('txt-bg-color','txt-bg-tr', checked);
+  if (activeEditor) {
+    activeEditor.bgEn = !checked;
+    applyEditorStyle(); refocusEditor(); return;
+  }
+  if (selId!==null) {
+    var a=getAnn(selId);
+    if (a && a.type==='text') {
+      a.bgEnabled = !checked;
+      var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-txt');
+      if (el) el.style.backgroundColor = a.bgEnabled ? (a.bgColor||'#ffff00') : 'transparent';
+    }
+  }
+}
+function onShapeFillTransparent(checked) {
+  applyTransparentUI('shp-fill','shp-fill-tr', checked);
+  if (selId!==null) {
+    var a=getAnn(selId);
+    if (a && a.type==='shape') {
+      a.fillEnabled = !checked;
+      var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-shape');
+      if (el) el.style.background = a.fillEnabled ? a.fill : 'transparent';
+    }
+  }
+}
+
+function setTool(t) {
+  if (activeEditor) { commitEditor(false); }
+  if (t!=='select') deselect();
+  activeTool=t;
+  var ids = ['btn-t-sel','btn-t-txt','btn-t-rect','btn-t-ell','btn-t-sig','btn-t-img'];
+  var map = {select:'btn-t-sel',text:'btn-t-txt',rect:'btn-t-rect',ellipse:'btn-t-ell',signature:'btn-t-sig',image:'btn-t-img'};
+  for (var i=0;i<ids.length;i++) {
+    var el = document.getElementById(ids[i]);
+    if (el) el.classList.toggle('active', map[t]===ids[i]);
+  }
+  updatePropBar(t);
+  if (t==='text') syncTextStyleButtons({bold:curBold,italic:curItalic,underline:curUnderline});
+  if (t!=='signature') pendingSig=null;
+  if (t!=='image') pendingImg=null;
+  applyMode();
+}
+
+function updatePropBar(t) {
+  var text  = document.getElementById('pb-text');
+  var shape = document.getElementById('pb-shape');
+  var cmain = document.getElementById('pb-color-main');
+  text.classList.remove('show'); shape.classList.remove('show');
+  /* la couleur ne sert que pour le texte (nouveau ou sélectionné) et l'encre d'une signature déjà placée et sélectionnée */
+  var showColor = false;
+  if (t==='text') { text.classList.add('show'); showColor = true; document.getElementById('lbl-color').textContent='Couleur texte'; }
+  else if (t==='rect'||t==='ellipse') { shape.classList.add('show'); }
+  else if (t==='signature' && selId!==null) { showColor = true; document.getElementById('lbl-color').textContent='Couleur encre'; }
+  cmain.style.display = showColor ? 'flex' : 'none';
+  document.getElementById('sep-after-color').style.display = showColor || t==='text' || t==='rect' || t==='ellipse' ? '' : 'none';
+}
+
+function applyMode() {
+  var L=document.getElementById('ann-layer'); L.className='';
+  if      (activeTool==='text')                      L.classList.add('m-text');
+  else if (activeTool==='signature'&&pendingSig)      L.classList.add('m-sig');
+  else if (activeTool==='image'&&pendingImg)          L.classList.add('m-img');
+  else if (activeTool==='rect'||activeTool==='ellipse') L.classList.add('m-shape');
+  else                                                L.classList.add('m-sel');
+}
+
+function trimSig(dataUrl) {
+  return new Promise(function(res){
+    var img=new Image();
+    img.onload=function(){
+      var cv=document.createElement('canvas'); cv.width=img.width; cv.height=img.height;
+      var cx=cv.getContext('2d'); cx.drawImage(img,0,0);
+      var d=cx.getImageData(0,0,cv.width,cv.height).data, W=cv.width, H=cv.height, x0=W, y0=H, x1=-1, y1=-1;
+      for (var y=0;y<H;y++) for (var x=0;x<W;x++) if (d[(y*W+x)*4+3]>8) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+      if (x1<0) { res({url:dataUrl,w:W,h:H}); return; }                               /* rien de tracé : image telle quelle */
+      var m=4; x0=Math.max(0,x0-m); y0=Math.max(0,y0-m); x1=Math.min(W-1,x1+m); y1=Math.min(H-1,y1+m);
+      var o=document.createElement('canvas'); o.width=x1-x0+1; o.height=y1-y0+1;
+      o.getContext('2d').drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);
+      res({url:o.toDataURL('image/png'),w:o.width,h:o.height});
+    };
+    img.onerror=function(){ res({url:dataUrl,w:180,h:60}); };
+    img.src=dataUrl;
+  });
+}
+function layerPlace(cx, cy, tgt) {
+  if (justCommitted) { justCommitted=false; return; }
+  if (activeEditor)  { commitEditor(false); return; }
+  var L=document.getElementById('ann-layer');
+  if (tgt!==L || !modDoc) return;
+  deselect();
+  var r=L.getBoundingClientRect(), x=cx-r.left, y=cy-r.top;
+  if (activeTool==='text') {
+    showInlineEditor(x, y, null);
+  } else if (activeTool==='signature'&&pendingSig) {
+    var sd=pendingSig; pendingSig=null;
+    /* marges transparentes retirées, proportions de la signature conservées (largeur 180, hauteur 120 au plus) */
+    trimSig(sd).then(function(t){
+      var w=180, h=Math.round(w*t.h/t.w);
+      if (h>120) { h=120; w=Math.round(h*t.w/t.h); }
+      addAnn({type:'signature',x:x,y:y,dataUrl:t.url,origUrl:t.url,w:w,h:h});
+      setTool('select');
+    });
+  } else if (activeTool==='image'&&pendingImg) {
+    addAnn({type:'image',x:x,y:y,dataUrl:pendingImg.dataUrl,w:pendingImg.w,h:pendingImg.h});
+    pendingImg=null; setTool('select');
+  }
+}
+document.getElementById('ann-layer').addEventListener('click', function(e){ layerPlace(e.clientX,e.clientY,e.target); });
+document.getElementById('ann-layer').addEventListener('touchend', function(e){
+  if (e.touches.length>0) return;
+  if (drawingShape) return;
+  var t=e.changedTouches[0];
+  layerPlace(t.clientX,t.clientY,document.elementFromPoint(t.clientX,t.clientY));
+},{passive:true});
+
+var drawingShape = null;
+function shapeStart(e) {
+  if (activeTool!=='rect' && activeTool!=='ellipse') return;
+  var L=document.getElementById('ann-layer');
+  if (e.target!==L || !modDoc) { return; }
+  var it = e.type==='touchstart', s = it?e.touches[0]:e;
+  var r = L.getBoundingClientRect();
+  var sx = s.clientX-r.left, sy = s.clientY-r.top;
+  var draft = document.createElement('div');
+  draft.className='shape-draft';
+  draft.style.left=sx+'px'; draft.style.top=sy+'px'; draft.style.width='0px'; draft.style.height='0px';
+  L.appendChild(draft);
+  drawingShape = {sx:sx, sy:sy, draft:draft};
+
+  function mv(e2) {
+    if (!drawingShape) return;
+    var p = it?e2.touches[0]:e2;
+    if (!p) return;
+    var cx=p.clientX-r.left, cy=p.clientY-r.top;
+    var nx=Math.min(sx,cx), ny=Math.min(sy,cy), nw=Math.abs(cx-sx), nh=Math.abs(cy-sy);
+    draft.style.left=nx+'px'; draft.style.top=ny+'px'; draft.style.width=nw+'px'; draft.style.height=nh+'px';
+    drawingShape.nx=nx; drawingShape.ny=ny; drawingShape.nw=nw; drawingShape.nh=nh;
+  }
+  function up() {
+    document.removeEventListener(it?'touchmove':'mousemove', mv);
+    document.removeEventListener(it?'touchend':'mouseup', up);
+    if (drawingShape) {
+      draft.remove();
+      var nx = drawingShape.nx!==undefined?drawingShape.nx:sx;
+      var ny = drawingShape.ny!==undefined?drawingShape.ny:sy;
+      var nw = drawingShape.nw||0, nh = drawingShape.nh||0;
+      drawingShape = null;
+      if (nw>6 && nh>6) {
+        addAnn({
+          type:'shape', shape: activeTool, x:nx, y:ny, w:nw, h:nh,
+          stroke: document.getElementById('shp-stroke').value,
+          strokeWidth: Math.max(0, parseFloat(document.getElementById('shp-stroke-w').value)||0),
+          fillEnabled: !document.getElementById('shp-fill-transparent').checked,
+          fill: document.getElementById('shp-fill').value
+        });
+      } else {
+        setTool('select');
+      }
+    }
+  }
+  document.addEventListener(it?'touchmove':'mousemove', mv, {passive:false});
+  document.addEventListener(it?'touchend':'mouseup', up);
+  if (e.cancelable) e.preventDefault();
+}
+document.getElementById('ann-layer').addEventListener('mousedown', shapeStart);
+document.getElementById('ann-layer').addEventListener('touchstart', shapeStart, {passive:false});
+
+function addAnn(d) {
+  if (!anns[modPage]) anns[modPage]=[];
+  var a = {id:uid++, page:modPage};
+  for (var k in d) a[k]=d[k];
+  anns[modPage].push(a); rebuildLayer(modPage); selectAnn(a.id);
+}
+function removeAnn(id) {
+  if (!anns[modPage]) return;
+  anns[modPage]=anns[modPage].filter(function(a){ return a.id!==id; });
+  if (selId===id) deselect();
+  rebuildLayer(modPage);
+}
+function getAnn(id) {
+  for (var k in anns) {
+    var arr = anns[k];
+    for (var i=0;i<arr.length;i++) if (arr[i].id===id) return arr[i];
+  }
+  return null;
+}
+
+function selectAnn(id) {
+  selId=id;
+  var allAnn = document.querySelectorAll('.ann');
+  for (var i=0;i<allAnn.length;i++) allAnn[i].classList.remove('sel');
+  var elSel = document.querySelector('.ann[data-id="'+id+'"]');
+  if (elSel) elSel.classList.add('sel');
+  var a=getAnn(id); if(!a) return;
+
+  if (a.type==='text') {
+    updatePropBar('text');
+    document.getElementById('global-color').value=a.color;
+    document.getElementById('prop-font').value=a.font;
+    document.getElementById('prop-size').value=Math.round(a.size);
+    document.getElementById('txt-bg-transparent').checked = !a.bgEnabled;
+    document.getElementById('txt-bg-color').value = a.bgColor || '#ffff00';
+    applyTransparentUI('txt-bg-color','txt-bg-tr', !a.bgEnabled);
+    syncTextStyleButtons(a);
+  } else if (a.type==='signature') {
+    updatePropBar('signature');
+    document.getElementById('global-color').value=a.inkColor||'#000000';
+  } else if (a.type==='image') {
+    updatePropBar('image');
+  } else if (a.type==='shape') {
+    updatePropBar(a.shape);
+    document.getElementById('shp-stroke').value = a.stroke;
+    document.getElementById('shp-stroke-w').value = a.strokeWidth;
+    document.getElementById('shp-fill-transparent').checked = !a.fillEnabled;
+    document.getElementById('shp-fill').value = a.fill;
+    applyTransparentUI('shp-fill','shp-fill-tr', !a.fillEnabled);
+  }
+}
+function deselect() {
+  selId=null;
+  var allAnn = document.querySelectorAll('.ann');
+  for (var i=0;i<allAnn.length;i++) allAnn[i].classList.remove('sel');
+  updatePropBar(activeTool);
+  if (activeTool==='text') {
+    document.getElementById('txt-bg-transparent').checked = true;
+    applyTransparentUI('txt-bg-color','txt-bg-tr', true);
+    syncTextStyleButtons({bold:curBold,italic:curItalic,underline:curUnderline});
+  }
+}
+
+function onColorChange(val) {
+  if (activeEditor) { activeEditor.color = val; applyEditorStyle(); refocusEditor(); return; }
+  if (selId===null) return;
+  var a=getAnn(selId);
+  if (a && a.type==='text') {
+    a.color=val;
+    var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-txt');
+    if (el) el.style.color=val;
+  } else if (a && a.type==='signature') {
+    a.inkColor=val; var fz=selId;
+    recolorSig(a.origUrl,val).then(function(durl){
+      a.dataUrl=durl;
+      if (selId===fz){var img=document.querySelector('.ann[data-id="'+fz+'"] img');if(img)img.src=a.dataUrl;}
+    });
+  }
+}
+function onPropChange() {
+  if (activeEditor) {
+    activeEditor.font = document.getElementById('prop-font').value;
+    activeEditor.size = Math.max(5, parseFloat(document.getElementById('prop-size').value)||9);
+    applyEditorStyle(); refocusEditor(); return;
+  }
+  if (selId===null||!getAnn(selId)||getAnn(selId).type!=='text') return;
+  var a=getAnn(selId);
+  a.size=Math.max(5,parseFloat(document.getElementById('prop-size').value)||9);
+  a.font=document.getElementById('prop-font').value;
+  a.mw = measureTextWidth(a.text, a.font, a.size, a.bold, a.italic);
+  var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-txt');
+  if (el){el.style.fontSize=a.size+'px';el.style.fontFamily=FONTS[a.font]||FONTS.Arial;}
+}
+function onTextBgColor(val) {
+  if (activeEditor) { activeEditor.bgCol = val; if (activeEditor.bgEn) applyEditorStyle(); refocusEditor(); return; }
+  if (selId!==null) {
+    var a=getAnn(selId);
+    if (a && a.type==='text') {
+      a.bgColor=val;
+      if (a.bgEnabled) {
+        var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-txt');
+        if (el) el.style.backgroundColor = val;
+      }
+    }
+  }
+}
+function onShapeStroke(val) {
+  if (selId===null) return;
+  var a=getAnn(selId); if (!a || a.type!=='shape') return;
+  a.stroke=val;
+  var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-shape');
+  if (el) el.style.border = a.strokeWidth>0 ? (a.strokeWidth+'px solid '+a.stroke) : 'none';
+}
+function onShapeStrokeW(val) {
+  if (selId===null) return;
+  var a=getAnn(selId); if (!a || a.type!=='shape') return;
+  a.strokeWidth=Math.max(0, parseFloat(val)||0);
+  var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-shape');
+  if (el) el.style.border = a.strokeWidth>0 ? (a.strokeWidth+'px solid '+a.stroke) : 'none';
+}
+function onShapeFill(val) {
+  if (selId===null) return;
+  var a=getAnn(selId); if (!a || a.type!=='shape') return;
+  a.fill=val;
+  if (a.fillEnabled) {
+    var el=document.querySelector('.ann[data-id="'+selId+'"] .ann-shape');
+    if (el) el.style.background = val;
+  }
+}
+
+function doDrag(e,a,el){
+  var it=e.type==='touchstart',s=it?e.touches[0]:e;
+  var sx=s.clientX,sy=s.clientY,ax=a.x,ay=a.y;
+  function mv(e2){var p=it?e2.touches[0]:e2;a.x=ax+p.clientX-sx;a.y=ay+p.clientY-sy;el.style.left=a.x+'px';el.style.top=a.y+'px';}
+  function up(){document.removeEventListener(it?'touchmove':'mousemove',mv);document.removeEventListener(it?'touchend':'mouseup',up);}
+  document.addEventListener(it?'touchmove':'mousemove',mv,{passive:false});
+  document.addEventListener(it?'touchend':'mouseup',up);
+}
+function resizeImgLike(e,a,img){
+  var it=e.type==='touchstart',s=it?e.touches[0]:e;
+  var sx=s.clientX,sw=a.w,ar=a.h/a.w;
+  function mv(e2){var p=it?e2.touches[0]:e2;a.w=Math.max(20,sw+p.clientX-sx);a.h=Math.round(a.w*ar);img.style.width=a.w+'px';img.style.height=a.h+'px';}
+  function up(){document.removeEventListener(it?'touchmove':'mousemove',mv);document.removeEventListener(it?'touchend':'mouseup',up);}
+  document.addEventListener(it?'touchmove':'mousemove',mv,{passive:false});
+  document.addEventListener(it?'touchend':'mouseup',up);
+}
+function resizeShape(e,a,el){
+  var it=e.type==='touchstart',s=it?e.touches[0]:e;
+  var sx=s.clientX,sy=s.clientY,sw=a.w,sh=a.h;
+  function mv(e2){
+    var p=it?e2.touches[0]:e2;
+    a.w=Math.max(10,sw+p.clientX-sx); a.h=Math.max(10,sh+p.clientY-sy);
+    el.style.width=a.w+'px'; el.style.height=a.h+'px';
+  }
+  function up(){document.removeEventListener(it?'touchmove':'mousemove',mv);document.removeEventListener(it?'touchend':'mouseup',up);}
+  document.addEventListener(it?'touchmove':'mousemove',mv,{passive:false});
+  document.addEventListener(it?'touchend':'mouseup',up);
+}
+function resizeTxt(e,a,el){
+  var it=e.type==='touchstart',s=it?e.touches[0]:e;
+  var sx=s.clientX,sw=el.getBoundingClientRect().width||40,ssz=a.size;
+  function mv(e2){
+    var p=it?e2.touches[0]:e2;var dx=p.clientX-sx;
+    a.size=Math.max(5,Math.round(ssz*Math.max(.2,(sw+dx)/sw)*10)/10);
+    el.style.fontSize=a.size+'px';
+    a.mw = measureTextWidth(a.text, a.font, a.size, a.bold, a.italic);
+    if(selId===a.id)document.getElementById('prop-size').value=Math.round(a.size);
+  }
+  function up(){document.removeEventListener(it?'touchmove':'mousemove',mv);document.removeEventListener(it?'touchend':'mouseup',up);}
+  document.addEventListener(it?'touchmove':'mousemove',mv,{passive:false});
+  document.addEventListener(it?'touchend':'mouseup',up);
+}
+
+function modChangePage(d){
+  var np=modPage+d; if(np<1||np>modTotal)return;
+  if(activeEditor) commitEditor(false);
+  deselect(); modPage=np;
+  renderPage(modPage).then(updateNav);
+}
+function updateNav(){
+  document.getElementById('page-info').textContent=modPage+' / '+modTotal;
+  document.getElementById('btn-prev').disabled=modPage<=1;
+  document.getElementById('btn-next').disabled=modPage>=modTotal;
+}
+
+var sigCv=document.getElementById('sig-canvas'),sigCtx=sigCv.getContext('2d');
+var sigDown=false, sigTool='pen', sigEditId=null, unlockedSigs={};
+function initSigPad(){sigCtx.lineWidth=2.5;sigCtx.lineCap='round';sigCtx.lineJoin='round';sigCtx.strokeStyle='#000080';}
+/* stylo : trait de couleur ; gomme : trait qui rend la zone transparente (destination-out) */
+function applySigTool(){
+  if (sigTool==='eraser') {
+    sigCtx.globalCompositeOperation='destination-out'; sigCtx.strokeStyle='#000';
+    sigCtx.lineWidth=parseFloat(document.getElementById('sig-eraser-w').value);
+  } else {
+    sigCtx.globalCompositeOperation='source-over';
+    sigCtx.strokeStyle=document.getElementById('sig-color').value;
+    sigCtx.lineWidth=parseFloat(document.getElementById('sig-width').value);
+  }
+}
+function setSigTool(t){
+  sigTool=t; applySigTool();
+  document.getElementById('sig-pen-opts').style.cssText = t==='pen' ? '' : 'display:none!important';
+  document.getElementById('sig-width-opts').style.cssText = t==='pen' ? '' : 'display:none!important';
+  document.getElementById('sig-eraser-opts').style.cssText = t==='eraser' ? '' : 'display:none!important';
+  sigCv.style.cursor = t==='eraser' ? 'cell' : 'crosshair';
+}
+function onEraserWidth(v){document.getElementById('sig-e-lbl').textContent=v;if(sigTool==='eraser')sigCtx.lineWidth=parseFloat(v);}
+function clearSig(){sigCtx.clearRect(0,0,sigCv.width,sigCv.height);}
+function getPos(e){var r=sigCv.getBoundingClientRect(),s=e.touches?e.touches[0]:e;return{x:(s.clientX-r.left)*(sigCv.width/r.width),y:(s.clientY-r.top)*(sigCv.height/r.height)};}
+function onSigColor(v){if(sigTool==='pen')sigCtx.strokeStyle=v;}
+function onSigWidth(v){if(sigTool==='pen')sigCtx.lineWidth=parseFloat(v);document.getElementById('sig-w-lbl').textContent=parseFloat(v).toFixed(1);}
+sigCv.addEventListener('mousedown', function(e){sigDown=true;sigCtx.beginPath();var p=getPos(e);sigCtx.moveTo(p.x,p.y);});
+sigCv.addEventListener('mousemove', function(e){if(!sigDown)return;var p=getPos(e);sigCtx.lineTo(p.x,p.y);sigCtx.stroke();});
+sigCv.addEventListener('mouseup',    function(){sigDown=false;});
+sigCv.addEventListener('mouseleave', function(){sigDown=false;});
+sigCv.addEventListener('touchstart', function(e){e.preventDefault();sigDown=true;sigCtx.beginPath();var p=getPos(e);sigCtx.moveTo(p.x,p.y);},{passive:false});
+sigCv.addEventListener('touchmove',  function(e){e.preventDefault();if(!sigDown)return;var p=getPos(e);sigCtx.lineTo(p.x,p.y);sigCtx.stroke();},{passive:false});
+sigCv.addEventListener('touchend',   function(){sigDown=false;});
+
+function openSigDraw(){
+  clearSig();document.getElementById('sig-save-sec').style.display='none';
+  sigEditId=null;document.getElementById('sig-replace').style.display='none';
+  document.getElementById('sig-tool-pen').checked=true;setSigTool('pen');
+  renderVaultGrid();
+  document.getElementById('sig-use').disabled = !modDoc;
+  var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
+  document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
+  new bootstrap.Tab(document.getElementById(vaultEntries.length?'sig-tab-vault':'sig-tab-draw')).show();
+  bsSig.show();
+}
+function closeSigDraw(){bsSig.hide();setTool('select');}
+function toggleSigSave(){var s=document.getElementById('sig-save-sec');s.style.display=s.style.display==='none'?'block':'none';}
+function confirmSig(){
+  if(!modDoc){toast('Ouvrez d\'abord un PDF pour insérer une signature','warning');return;}
+  pendingSig=sigCv.toDataURL('image/png');bsSig.hide();
+  activeTool='signature';
+  ['btn-t-sel','btn-t-txt','btn-t-rect','btn-t-ell','btn-t-img'].forEach(function(id){
+    var el=document.getElementById(id); if (el) el.classList.remove('active');
+  });
+  var sb = document.getElementById('btn-t-sig'); if (sb) sb.classList.add('active');
+  updatePropBar('signature');
+  applyMode();toast('Cliquez sur le document pour placer la signature');
+}
+
+var VKEY='pdftools_vault_v2'; var vaultEntries=[],pendingUnlockId=null,pendingUnlockAction='reveal';
+function b64e(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s);}
+function b64d(s){var bin=atob(s);var u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8;}
+function pbkdf2Key(pw,salt){
+  return crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']).then(function(raw){
+    return crypto.subtle.deriveKey({name:'PBKDF2',salt:salt,iterations:200000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  });
+}
+function encryptStr(str,pw){
+  var salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  return pbkdf2Key(pw,salt).then(function(key){
+    return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(str));
+  }).then(function(ct){
+    return {salt:b64e(salt),iv:b64e(iv),ct:b64e(new Uint8Array(ct))};
+  });
+}
+function decryptStr(enc,pw){
+  return pbkdf2Key(pw,b64d(enc.salt)).then(function(key){
+    return crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(enc.iv)},key,b64d(enc.ct));
+  }).then(function(pt){
+    return new TextDecoder().decode(pt);
+  });
+}
+function loadVaultFromStorage(){try{var r=localStorage.getItem(VKEY);if(r)vaultEntries=JSON.parse(r);}catch(e){}}
+function saveVaultToStorage(){try{localStorage.setItem(VKEY,JSON.stringify(vaultEntries));}catch(e){}}
+function saveToVault(replace){
+  var name=document.getElementById('sig-save-name').value.trim()||'Signature';
+  var pw=document.getElementById('sig-save-pw').value,raw=sigCv.toDataURL('image/png');
+  var id = replace && sigEditId!=null ? sigEditId : Date.now();
+  var p = pw ? encryptStr(raw,pw).then(function(enc){
+    var entry={id:id,name:name,locked:true};
+    for (var k in enc) entry[k]=enc[k];
+    return entry;
+  }) : Promise.resolve({id:id,name:name,locked:false,dataUrl:raw});
+  p.then(function(entry){
+    var idx=-1; if (replace) for (var i=0;i<vaultEntries.length;i++) if (vaultEntries[i].id===id) idx=i;
+    if (idx>=0) vaultEntries[idx]=entry; else vaultEntries.push(entry);
+    delete unlockedSigs[entry.id];                                            /* une signature protégée est de nouveau verrouillée après l'enregistrement */
+    saveVaultToStorage();renderVaultGrid();
+    document.getElementById('sig-save-sec').style.display='none';
+    document.getElementById('sig-save-name').value='';document.getElementById('sig-save-pw').value='';
+    sigEditId=null;document.getElementById('sig-replace').style.display='none';
+    toast('"'+name+'" '+(idx>=0?'remplacee':'sauvegardee')+' dans le coffre');
+  });
+}
+function renderVaultGrid(){
+  var g=document.getElementById('vault-grid');g.innerHTML='';
+  if(!vaultEntries.length){g.innerHTML='<p class="text-muted text-center py-4 small">Aucune signature sauvegardee.</p>';return;}
+  vaultEntries.forEach(function(entry){
+    var shown = entry.locked ? unlockedSigs[entry.id] : entry.dataUrl;      /* protégée : visible seulement une fois déverrouillée */
+    var card=document.createElement('div');card.className='card v-card position-relative';card.onclick=function(){handleVaultLoad(entry.id);};if(!modDoc)card.style.cursor='default';
+    var body=document.createElement('div');body.className='card-body p-2 text-center';
+    if(shown){var img=document.createElement('img');img.src=shown;img.className='v-thumb';body.appendChild(img);}
+    else{var lk=document.createElement('div');lk.className='v-lock';lk.textContent='Lock';body.appendChild(lk);}
+    var nm=document.createElement('p');nm.className='small mb-0 mt-1 text-truncate';nm.title=entry.name;nm.textContent=entry.name+(entry.locked&&shown?' (deverrouillee)':'');body.appendChild(nm);
+    var ed=document.createElement('button');ed.className='btn btn-link btn-sm p-0 small';ed.textContent='Modifier';
+    ed.onclick=function(e){e.stopPropagation();editVaultEntry(entry.id);};body.appendChild(ed);
+    var del=document.createElement('button');del.className='btn btn-link btn-sm text-danger p-0 position-absolute top-0 end-0 lh-1 pe-1 pt-1';
+    del.textContent='X';del.onclick=function(e){e.stopPropagation();deleteVaultEntry(entry.id);};body.appendChild(del);
+    card.appendChild(body);g.appendChild(card);
+  });
+}
+function findVaultEntry(id){ for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===id) return vaultEntries[i]; return null; }
+function askUnlock(e,action){
+  pendingUnlockId=e.id;pendingUnlockAction=action;document.getElementById('unlock-lbl').textContent='Signature : "'+e.name+'"';
+  document.getElementById('unlock-pw').value='';document.getElementById('unlock-err').style.display='none';
+  bsUnlock.show();
+}
+/* clic sur une signature : l'insérer dans le document ; protégée et pas encore déverrouillée : demander le mot de passe */
+function handleVaultLoad(id){
+  var e=findVaultEntry(id); if(!e)return;
+  if(e.locked && !unlockedSigs[id]){ askUnlock(e,'reveal'); return; }
+  if(!modDoc){toast('Ouvrez d\'abord un PDF pour insérer une signature','warning');return;}
+  pendingSig = e.locked ? unlockedSigs[id] : e.dataUrl;
+  bsSig.hide();activeTool='signature';
+  document.getElementById('btn-t-sig').classList.add('active');
+  document.getElementById('btn-t-sel').classList.remove('active');
+  updatePropBar('signature');
+  applyMode();toast('Cliquez sur le document pour placer la signature');
+}
+/* « Modifier » : la signature est chargée dans la zone de dessin (stylo et gomme) ; la sauvegarde peut remplacer l'originale */
+function editVaultEntry(id){
+  var e=findVaultEntry(id); if(!e)return;
+  if(e.locked && !unlockedSigs[id]){ askUnlock(e,'edit'); return; }
+  var url = e.locked ? unlockedSigs[id] : e.dataUrl, img = new Image();
+  img.onload=function(){
+    clearSig();
+    var k=Math.min(sigCv.width/img.width, sigCv.height/img.height, 1), w=img.width*k, h=img.height*k;
+    sigCtx.save(); sigCtx.globalCompositeOperation='source-over'; sigCtx.drawImage(img,(sigCv.width-w)/2,(sigCv.height-h)/2,w,h); sigCtx.restore();
+    sigEditId=id;
+    document.getElementById('sig-save-name').value=e.name;
+    document.getElementById('sig-save-pw').value='';
+    document.getElementById('sig-replace').style.display='';
+    document.getElementById('sig-tool-pen').checked=true; setSigTool('pen');
+    new bootstrap.Tab(document.getElementById('sig-tab-draw')).show();
+    toast('Signature chargee : modifiez-la, puis "Vers coffre" pour la remplacer ou l\'enregistrer en copie');
+  };
+  img.src=url;
+}
+function unlockEntry(){
+  var pw=document.getElementById('unlock-pw').value;if(!pw)return;
+  var e=findVaultEntry(pendingUnlockId); if(!e)return;
+  decryptStr(e,pw).then(function(dataUrl){
+    unlockedSigs[e.id]=dataUrl; bsUnlock.hide(); renderVaultGrid();
+    if(pendingUnlockAction==='edit') editVaultEntry(e.id);
+  }).catch(function(){ document.getElementById('unlock-err').style.display='block'; });
+}
+function deleteVaultEntry(id){
+  var e=findVaultEntry(id); if(!e)return;
+  showConfirm('Supprimer la signature ?','"'+e.name+'" sera supprimee definitivement du coffre. Cette action est irreversible.',function(){
+    vaultEntries=vaultEntries.filter(function(x){return x.id!==id;});delete unlockedSigs[id];saveVaultToStorage();renderVaultGrid();
+    toast('"'+e.name+'" supprimee du coffre');
+  });
+}
+function exportVaultJSON(){
+  if(!vaultEntries.length){toast('Coffre vide','warning');return;}
+  var url=URL.createObjectURL(new Blob([JSON.stringify({entries:vaultEntries},null,2)],{type:'application/json'}));
+  var a=document.createElement('a');a.href=url;a.download='signatures-coffre.json';
+  document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},60000);
+}
+function importVaultJSON(e){
+  var file=e.target.files[0];if(!file)return;
+  file.text().then(function(txt){
+    var data=JSON.parse(txt);if(!Array.isArray(data.entries))throw new Error('bad');
+    var ids={}; vaultEntries.forEach(function(x){ids[x.id]=true;});
+    var added=0;
+    data.entries.forEach(function(en){if(!ids[en.id]){vaultEntries.push(en);added++;}});
+    saveVaultToStorage();renderVaultGrid();toast(added+' signature(s) importee(s)');
+  }).catch(function(){ toast('Fichier invalide','danger'); });
+  e.target.value='';
+}
+
+function recolorSig(dataUrl,color){
+  return new Promise(function(res){
+    var img=new Image();img.onload=function(){
+      var cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;
+      var cx=cv.getContext('2d');cx.drawImage(img,0,0);
+      var c=hexRgb(color),id=cx.getImageData(0,0,cv.width,cv.height);
+      for(var i=0;i<id.data.length;i+=4)if(id.data[i+3]>5){id.data[i]=c.r;id.data[i+1]=c.g;id.data[i+2]=c.b;}
+      cx.putImageData(id,0,0);res(cv.toDataURL('image/png'));
+    };img.src=dataUrl;
+  });
+}
+
+function embedFontSet(doc) {
+  var SF = PDFLib.StandardFonts;
+  return Promise.all([
+    doc.embedFont(SF.Helvetica), doc.embedFont(SF.HelveticaBold), doc.embedFont(SF.HelveticaOblique), doc.embedFont(SF.HelveticaBoldOblique),
+    doc.embedFont(SF.TimesRoman), doc.embedFont(SF.TimesRomanBold), doc.embedFont(SF.TimesRomanItalic), doc.embedFont(SF.TimesRomanBoldItalic),
+    doc.embedFont(SF.Courier), doc.embedFont(SF.CourierBold), doc.embedFont(SF.CourierOblique), doc.embedFont(SF.CourierBoldOblique)
+  ]).then(function(f){
+    return {
+      Helvetica:  {normal:f[0], bold:f[1], italic:f[2], both:f[3]},
+      TimesRoman: {normal:f[4], bold:f[5], italic:f[6], both:f[7]},
+      Courier:    {normal:f[8], bold:f[9], italic:f[10], both:f[11]}
+    };
+  });
+}
+function pickFont(fonts, fam, bold, italic) {
+  var set = fonts[fam] || fonts.Helvetica;
+  if (bold && italic) return set.both;
+  if (bold) return set.bold;
+  if (italic) return set.italic;
+  return set.normal;
+}
+
+function edExport(){
+  if(!modBytes){toast('Aucun PDF charge','warning');return;}
+  var rgb = PDFLib.rgb;
+  var FMAP={Arial:'Helvetica',Helvetica:'Helvetica',TimesRoman:'TimesRoman',Courier:'Courier'};
+  var docRef, fontsRef;
+  PDFLib.PDFDocument.load(modBytes).then(function(doc){
+    docRef = doc;
+    return embedFontSet(doc);
+  }).then(function(fonts) {
+    fontsRef = fonts;
+    var pageKeys = Object.keys(anns);
+    var chain = Promise.resolve();
+    pageKeys.forEach(function(ps) {
+      var pa = anns[ps];
+      if (!pa.length) return;
+      chain = chain.then(function(){ return processPageAnns(docRef, ps, pa, fontsRef, FMAP); });
+    });
+    return chain;
+  }).then(function(){
+    return docRef.save();
+  }).then(function(out){
+    var blob=new Blob([out],{type:'application/pdf'}),url=URL.createObjectURL(blob);
+    var fname = exportName('editor');
+    document.getElementById('export-dl').href=url;document.getElementById('export-dl').download=fname;bsExport.show();
+    var a=document.createElement('a');a.href=url;a.download=fname;
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},120000);
+  }).catch(function(e){ toast('Erreur export : '+e.message,'danger'); console.error(e); });
+}
+
+/* Géométrie d'une page pour l'export : l'écran est affiché dans le repère (haut-gauche, y vers le bas) de la page
+   telle que pdf.js la montre (CropBox, rotation de la page comprises). geom.map(X,Y) donne le point correspondant
+   dans l'espace utilisateur du PDF ; geom.kx / geom.ky convertissent des pixels écran en points ; geom.rot est
+   l'angle (sens trigonométrique) à donner aux objets dessinés pour qu'ils apparaissent droits à l'affichage. */
+function pageGeom(pg, cw, ch) {
+  var box = pg.getCropBox ? pg.getCropBox() : pg.getMediaBox();
+  var rot = (((pg.getRotation().angle||0) % 360) + 360) % 360;
+  var swap = rot===90 || rot===270;
+  var dw = swap ? box.height : box.width, dh = swap ? box.width : box.height;
+  var kx = dw/cw, ky = dh/ch;
+  return {kx:kx, ky:ky, rot:rot, map:function(X, Y) {
+    var u = X*kx, v = Y*ky;
+    if (rot===90)  return {x:box.x+v,               y:box.y+u};
+    if (rot===180) return {x:box.x+box.width-u,     y:box.y+v};
+    if (rot===270) return {x:box.x+box.width-v,     y:box.y+box.height-u};
+    return {x:box.x+u, y:box.y+box.height-v};
+  }};
+}
+/* ascendante et descendante (px) de la police affichée à l'écran : pour placer la ligne de base comme le navigateur */
+function fontAscDesc(font, size, bold, italic) {
+  var FB = {Arial:[.905,.212], Helvetica:[.905,.212], TimesRoman:[.891,.216], Courier:[.833,.300]};
+  if (!measureCv) measureCv = document.createElement('canvas');
+  var ctx = measureCv.getContext('2d');
+  ctx.font = (italic?'italic ':'') + (bold?'bold ':'') + size + 'px ' + (FONTS[font]||FONTS.Arial);
+  var m = ctx.measureText('Mg');
+  if (m.fontBoundingBoxAscent > 0) return {asc:m.fontBoundingBoxAscent, desc:m.fontBoundingBoxDescent};
+  var f = FB[font]||FB.Arial; return {asc:f[0]*size, desc:f[1]*size};
+}
+
+function processPageAnns(doc, ps, pa, fonts, FMAP) {
+  var rgb = PDFLib.rgb, deg = PDFLib.degrees;
+  var pn=parseInt(ps,10), pg=doc.getPages()[pn-1];
+  if (!pg) return Promise.resolve();
+  var cw, ch;
+  if (vps[pn]) { cw=vps[pn].cw; ch=vps[pn].ch; }
+  else { var sz0=pg.getSize(); cw=sz0.width; ch=sz0.height; }
+  var G = pageGeom(pg, cw, ch), R = deg(G.rot), kx = G.kx, ky = G.ky, ks = (kx+ky)/2;
+
+  var chain = Promise.resolve();
+  pa.forEach(function(a) {
+    chain = chain.then(function() {
+      if (a.type==='text') {
+        /* à l'écran : cadre de 1 px + marge de 4 px autour du texte, hauteur de ligne 1,2, ligne de base selon la police */
+        var c=hexRgb(a.color), fam=FMAP[a.font]||'Helvetica';
+        var font = pickFont(fonts, fam, a.bold, a.italic);
+        var tw = a.mw || measureTextWidth(a.text,a.font,a.size,a.bold,a.italic);       /* px écran */
+        var lh = a.size*1.2, fm = fontAscDesc(a.font, a.size, a.bold, a.italic);
+        var baseY = a.y + 3 + (lh-(fm.asc+fm.desc))/2 + fm.asc;                          /* ligne de base, px écran */
+        if (a.bgEnabled) {
+          var bc=hexRgb(a.bgColor||'#ffffff'), o=G.map(a.x, a.y+lh+6);                  /* coin bas-gauche du cadre */
+          var wRot = G.rot===90||G.rot===270;
+          pg.drawRectangle({x:o.x, y:o.y, width:(tw+10)*kx, height:(lh+6)*ky,
+            rotate:R, color:rgb(bc.r/255,bc.g/255,bc.b/255), opacity:1});
+        }
+        var t0 = G.map(a.x+5, baseY);
+        pg.drawText(a.text,{x:t0.x, y:t0.y, size:a.size*ks, font:font, rotate:R, color:rgb(c.r/255,c.g/255,c.b/255)});
+        if (a.underline) {
+          var uy = baseY + a.size*0.08, s1 = G.map(a.x+5, uy), s2 = G.map(a.x+5+tw, uy);
+          pg.drawLine({start:s1, end:s2, thickness:Math.max(0.5, a.size*ks*0.05), color:rgb(c.r/255,c.g/255,c.b/255)});
+        }
+        return null;
+      } else if (a.type==='signature' || a.type==='image') {
+        /* à l'écran : cadre transparent de 1 px autour de l'image */
+        var o2 = G.map(a.x+1, a.y+1+a.h);
+        return doc.embedPng(b64d(a.dataUrl.split(',')[1])).then(function(png){
+          pg.drawImage(png,{x:o2.x, y:o2.y, width:a.w*kx, height:a.h*ky, rotate:R});
+        });
+      } else if (a.type==='shape') {
+        /* à l'écran : le trait est à l'intérieur du cadre (box-sizing border-box) ; en PDF il est centré sur le tracé */
+        var sc=hexRgb(a.stroke), fc=hexRgb(a.fill);
+        var swpx = a.strokeWidth>0 ? Math.min(a.strokeWidth, a.w, a.h) : 0, bw = swpx*ks;
+        var iw = Math.max(0, a.w-swpx), ih = Math.max(0, a.h-swpx);                     /* tracé du trait, px écran */
+        var bcol = bw>0 ? rgb(sc.r/255,sc.g/255,sc.b/255) : undefined;
+        if (a.shape==='ellipse') {
+          var cc = G.map(a.x+a.w/2, a.y+a.h/2);
+          var eo = {x:cc.x, y:cc.y, xScale:iw*kx/2, yScale:ih*ky/2, rotate:R, borderWidth:bw, borderColor:bcol};
+          if (a.fillEnabled) eo.color = rgb(fc.r/255,fc.g/255,fc.b/255);
+          pg.drawEllipse(eo);
+        } else {
+          var ro = G.map(a.x+swpx/2, a.y+swpx/2+ih);
+          var ropt = {x:ro.x, y:ro.y, width:iw*kx, height:ih*ky, rotate:R, borderWidth:bw, borderColor:bcol};
+          if (a.fillEnabled) ropt.color = rgb(fc.r/255,fc.g/255,fc.b/255);
+          pg.drawRectangle(ropt);
+        }
+        return null;
+      }
+      return null;
+    });
+  });
+  return chain;
+}
+
+var mgrPages=[],mgrCtr=0,mgrDrag=null,mgrSel=null,mgrHover=null,mgrPjs={},mgrPrevTok=0,mgrPrevTimer=null,mgrDrop=null,mgrShown=null,mgrPrevHid=false;
+
+function mgrInit(){
+  try{mgrPrevHid=localStorage.getItem('pdfm-prev')==='0';}catch(e){}
+  mgrApplyPrev();mgrViewerInit();
+  var fi=document.getElementById('mgr-fi');
+  var dz=document.getElementById('mgr-dz');
+  var strip=document.getElementById('mgr-strip');
+
+  fi.addEventListener('change',function(e){mgrLoadFiles(Array.prototype.slice.call(e.target.files));e.target.value='';});
+
+  dz.addEventListener('click',function(){fi.click();});
+  dz.addEventListener('dragover',function(e){e.preventDefault();dz.classList.add('over');});
+  dz.addEventListener('dragleave',function(){dz.classList.remove('over');});
+  dz.addEventListener('drop',function(e){
+    e.preventDefault();dz.classList.remove('over');
+    var fs=Array.prototype.slice.call(e.dataTransfer.files).filter(function(f){return f.type==='application/pdf';});
+    if(fs.length)mgrLoadFiles(fs);
+  });
+
+  strip.addEventListener('click',function(){fi.click();});
+  strip.addEventListener('dragover',function(e){e.preventDefault();e.stopPropagation();strip.classList.add('over');});
+  strip.addEventListener('dragleave',function(){strip.classList.remove('over');});
+  strip.addEventListener('drop',function(e){
+    e.preventDefault();e.stopPropagation();strip.classList.remove('over');
+    var fs=Array.prototype.slice.call(e.dataTransfer.files).filter(function(f){return f.type==='application/pdf';});
+    if(fs.length)mgrLoadFiles(fs);
+  });
+}
+
+function mgrLoadFiles(files){
+  toast('Chargement de '+files.length+' fichier'+(files.length>1?'s':'')+'...');
+  var chain = Promise.resolve();
+  files.forEach(function(f){ chain = chain.then(function(){ return mgrLoadPDF(f); }); });
+  chain.then(function(){
+    mgrRenderUI(); refreshExportBtn();
+    toast(files.length+' fichier(s) - '+mgrPages.length+' page(s) au total','success');
+  });
+}
+function mgrLoadPDF(file){
+  var id=++mgrCtr, name=file.name.replace(/\.pdf$/i,'');
+  return file.arrayBuffer().then(function(raw){
+    return PDFLib.PDFDocument.load(raw.slice(0)).then(function(pdfDoc){
+      var n = pdfDoc.getPageCount();
+      return pdfjsLib.getDocument({data:raw.slice(0)}).promise.then(function(pjsDoc){
+        mgrPjs[id]=pjsDoc;
+        var chain = Promise.resolve();
+        var loop = function(i) {
+          if (i>=n) return Promise.resolve();
+          var pg={id:id+'_'+i,docId:id,bytes:raw,idx:i,name:name,thumb:'',rot:0,crop:null};
+          return mgrRefreshThumb(pg).then(function(){
+            mgrPages.push(pg);
+            return loop(i+1);
+          });
+        };
+        return loop(0);
+      });
+    });
+  }).catch(function(){ toast('Impossible de lire : '+file.name,'danger'); });
+}
+/* Rendu d'une page avec sa rotation (p.rot) et, si crop, son recadrage (p.crop : fractions x,y,w,h de la page affichee). */
+function mgrCanvas(p,width,withCrop){
+  return mgrPjs[p.docId].getPage(p.idx+1).then(function(page){
+    var rot=(((page.rotate||0)+(p.rot||0))%360+360)%360;
+    var cr=withCrop&&p.crop?p.crop:null;
+    var vp=page.getViewport({scale:1,rotation:rot});
+    var sc=width/(vp.width*(cr?cr.w:1));
+    sc=Math.min(sc,4096/Math.max(vp.width,vp.height));
+    var v2=page.getViewport({scale:sc,rotation:rot});
+    var c=document.createElement('canvas');c.width=Math.max(1,Math.round(v2.width));c.height=Math.max(1,Math.round(v2.height));
+    var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    return page.render({canvasContext:ctx,viewport:v2}).promise.then(function(){
+      if(!cr)return c;
+      var sx=Math.round(cr.x*c.width),sy=Math.round(cr.y*c.height),sw=Math.max(1,Math.round(cr.w*c.width)),sh=Math.max(1,Math.round(cr.h*c.height));
+      var o=document.createElement('canvas');o.width=sw;o.height=sh;
+      o.getContext('2d').drawImage(c,sx,sy,sw,sh,0,0,sw,sh);
+      return o;
+    });
+  });
+}
+function mgrRefreshThumb(p){
+  return mgrCanvas(p,300,true).then(function(c){p.thumb=c.toDataURL('image/jpeg',.75);});
+}
+function mgrChanged(p){
+  p.big=null;
+  return mgrRefreshThumb(p).then(function(){mgrRenderUI();});
+}
+function mgrRenderUI(){
+  var n=mgrPages.length,grid=document.getElementById('pages-grid');
+  var empty=document.getElementById('mgr-empty');
+  var pages=document.getElementById('mgr-pages');
+  empty.style.display=n?'none':'';
+  pages.style.display=n?'':'none';
+  document.getElementById('mgr-strip').classList.toggle('show',n>0);
+  document.getElementById('mgr-hint').classList.toggle('show',n>0);
+  document.getElementById('mgr-reset-btn').style.display=n?'':'none';
+  refreshExportBtn();
+  if(mgrSel&&!mgrPages.some(function(x){return x.id===mgrSel;}))mgrSel=null;
+  var line=document.getElementById('mgr-line');
+  grid.innerHTML='';grid.appendChild(line);line.style.display='none';mgrDrop=null;
+  mgrPages.forEach(function(p,i){
+    var card=document.createElement('div');
+    card.className='pg-card'+(p.id===mgrSel?' sel':'');card.draggable=true;card.dataset.id=p.id;
+    card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy"><div class="pg-ov">::</div></div>'+
+      '<div class="pg-meta"><span class="pg-num">'+(i+1)+'</span><span class="pg-src" title="'+p.name+'">'+p.name+'</span>'+
+      '<button class="pg-rot" title="Rotation a droite">&#8635;</button><button class="pg-del" title="Supprimer">X</button></div>';
+    card.querySelector('.pg-rot').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,90);});
+    card.addEventListener('dblclick',function(){mgrOpenViewer(p.id);});
+    card.querySelector('.pg-del').addEventListener('click',function(e){
+      e.stopPropagation();mgrPages=mgrPages.filter(function(x){return x.id!==p.id;});mgrRenderUI();refreshExportBtn();
+    });
+    card.addEventListener('click',function(){
+      if(window.matchMedia&&window.matchMedia('(max-width:900px)').matches){mgrOpenViewer(p.id);return;}
+      mgrSel=(mgrSel===p.id?null:p.id);mgrHover=null;
+      var cs=document.querySelectorAll('#pages-grid .pg-card');
+      for(var q=0;q<cs.length;q++)cs[q].classList.toggle('sel',cs[q].dataset.id===mgrSel);
+      mgrShowPrev(mgrSel||p.id);});
+    card.addEventListener('mouseenter',function(){mgrHover=p.id;clearTimeout(mgrPrevTimer);mgrPrevTimer=setTimeout(function(){mgrShowPrev(p.id);},120);});
+    card.addEventListener('mouseleave',function(){mgrHover=null;clearTimeout(mgrPrevTimer);mgrPrevTimer=setTimeout(function(){if(!mgrHover)mgrShowPrev(mgrSel);},200);});
+    card.addEventListener('dragstart',function(e){mgrDrag=p.id;card.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',p.id);}catch(x){}});
+    card.addEventListener('dragend',function(){card.classList.remove('dragging');mgrDrag=null;mgrHideLine();});
+    card.addEventListener('dragover',function(e){
+      if(!mgrDrag)return;
+      e.preventDefault();
+      var r=card.getBoundingClientRect(),after=e.clientX>r.left+r.width/2;
+      mgrDrop={id:p.id,after:after};mgrShowLine(card,after);
+    });
+    card.addEventListener('drop',function(e){
+      if(!mgrDrag)return;
+      e.preventDefault();e.stopPropagation();
+      var d=mgrDrop,src=mgrDrag;mgrHideLine();
+      if(d)mgrMoveTo(src,d.id,d.after);
+    });
+    mgrTouchDrag(card,p);
+    grid.appendChild(card);
+  });
+  mgrShowPrev(mgrSel);
+}
+function mgrMoveTo(srcId,tgtId,after){
+  var si=-1,ti=-1;
+  for(var k=0;k<mgrPages.length;k++){if(mgrPages[k].id===srcId)si=k;if(mgrPages[k].id===tgtId)ti=k;}
+  if(si<0||ti<0)return;
+  var ins=ti+(after?1:0);
+  if(si<ins)ins--;
+  if(ins===si)return;
+  var m=mgrPages.splice(si,1)[0];mgrPages.splice(ins,0,m);mgrRenderUI();
+}
+/* Déplacement au doigt : appui long (350 ms) sur une vignette, puis glisser ; le glisser-déposer HTML5 n'existe pas au toucher. */
+function mgrTouchDrag(card,p){
+  var timer=null,active=false,sx=0,sy=0,lx=0,ly=0,ghost=null,scroller=null,tgt=null;
+  var scrollMain=document.getElementById('main');
+  var stop=function(){
+    clearTimeout(timer);clearInterval(scroller);scroller=null;
+    if(ghost&&ghost.parentNode)ghost.parentNode.removeChild(ghost);ghost=null;
+    card.classList.remove('dragging');card.draggable=true;mgrHideLine();active=false;
+  };
+  card.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1||e.target.closest('button')){return;}
+    sx=lx=e.touches[0].clientX;sy=ly=e.touches[0].clientY;card.draggable=false;tgt=null;
+    timer=setTimeout(function(){
+      active=true;card.classList.add('dragging');
+      try{if(navigator.vibrate)navigator.vibrate(20);}catch(x){}
+      ghost=document.createElement('img');ghost.src=p.thumb;
+      ghost.style.cssText='position:fixed;width:80px;opacity:.85;pointer-events:none;z-index:1500;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:'+lx+'px;top:'+ly+'px;';
+      document.body.appendChild(ghost);
+      scroller=setInterval(function(){
+        var h=window.innerHeight;
+        if(ly<90)scrollMain.scrollTop-=14;else if(ly>h-90)scrollMain.scrollTop+=14;
+      },30);
+    },350);
+  },{passive:true});
+  card.addEventListener('touchmove',function(e){
+    var t=e.touches[0];lx=t.clientX;ly=t.clientY;
+    if(!active){if(Math.abs(lx-sx)>8||Math.abs(ly-sy)>8){clearTimeout(timer);card.draggable=true;}return;}
+    e.preventDefault();
+    ghost.style.left=lx+'px';ghost.style.top=ly+'px';
+    var el=document.elementFromPoint(lx,ly),c=el&&el.closest?el.closest('.pg-card'):null;
+    if(c&&c.dataset.id!==p.id){
+      var r=c.getBoundingClientRect(),after=lx>r.left+r.width/2;
+      tgt={id:c.dataset.id,after:after};mgrShowLine(c,after);
+    }else if(!c){tgt=null;mgrHideLine();}
+  },{passive:false});
+  var end=function(e){
+    var was=active,t=tgt;
+    if(was&&e.cancelable)e.preventDefault();
+    stop();
+    if(was&&t&&e.type==='touchend')mgrMoveTo(p.id,t.id,t.after);
+  };
+  card.addEventListener('touchend',end);card.addEventListener('touchcancel',end);
+}
+function mgrShowLine(card,after){
+  var line=document.getElementById('mgr-line');
+  line.style.left=((after?card.offsetLeft+card.offsetWidth+5:card.offsetLeft-9))+'px';
+  line.style.top=card.offsetTop+'px';line.style.height=card.offsetHeight+'px';line.style.display='block';
+}
+function mgrHideLine(){document.getElementById('mgr-line').style.display='none';mgrDrop=null;}
+function mgrPage(id){for(var i=0;i<mgrPages.length;i++)if(mgrPages[i].id===id)return {p:mgrPages[i],n:i+1};return null;}
+function mgrShowPrev(id){
+  var img=document.getElementById('mgr-prev-img'),ph=document.getElementById('mgr-prev-ph'),cap=document.getElementById('mgr-prev-cap');
+  var f=id?mgrPage(id):null,tok=++mgrPrevTok;
+  mgrShown=f?f.p.id:null;
+  if(!f){img.style.display='none';ph.style.display='';cap.textContent='';return;}
+  cap.textContent='Page '+f.n+' - '+f.p.name+(f.p.id===mgrSel?' (fixe)':'');
+  if(f.p.big){img.src=f.p.big;img.style.display='block';ph.style.display='none';return;}
+  img.src=f.p.thumb;img.style.display='block';ph.style.display='none';
+  mgrCanvas(f.p,900,true).then(function(c){f.p.big=c.toDataURL('image/jpeg',.9);if(tok===mgrPrevTok){img.src=f.p.big;}}).catch(function(){});
+}
+function mgrTogglePrev(){
+  mgrPrevHid=!mgrPrevHid;
+  try{localStorage.setItem('pdfm-prev',mgrPrevHid?'0':'1');}catch(e){}
+  mgrApplyPrev();
+}
+function mgrApplyPrev(){
+  document.getElementById('mgr-prev').classList.toggle('hid',mgrPrevHid);
+  document.getElementById('mgr-prev-toggle').textContent=mgrPrevHid?"Afficher l'apercu":"Masquer l'apercu";
+}
+
+/* Rotation (±90°) : adapte aussi le recadrage, exprime dans le repere de la page affichee. */
+function mgrRotate(id,deg){
+  id=id||mgrV.id;var f=id&&mgrPage(id);if(!f)return;var p=f.p;
+  p.rot=(((p.rot||0)+deg)%360+360)%360;
+  var c=p.crop;
+  if(c)p.crop=deg>0?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w};
+  p.raw=null;p.big=null;
+  mgrChanged(p).then(function(){if(mgrV.id===p.id&&document.getElementById('mgr-viewer').classList.contains('show'))mgrVLoad();});
+}
+
+/* Grand affichage : zoom, rotation, recadrage */
+var mgrV={id:null,z:1,crop:false,rect:null,drag:null,tok:0};
+function mgrOpenViewer(id){
+  id=id||mgrShown||mgrSel||(mgrPages[0]&&mgrPages[0].id);if(!id||!mgrPage(id))return;
+  mgrV.id=id;mgrV.z=1;mgrV.crop=false;mgrV.rect=null;
+  document.getElementById('mgr-viewer').classList.add('show');mgrVLoad();
+}
+function mgrCloseViewer(){document.getElementById('mgr-viewer').classList.remove('show');mgrV.crop=false;}
+function mgrVNav(d){
+  var f=mgrPage(mgrV.id);if(!f)return;var n=f.n-1+d;
+  if(n<0||n>=mgrPages.length)return;mgrV.id=mgrPages[n].id;mgrV.rect=null;mgrVLoad();
+}
+function mgrVLoad(){
+  var f=mgrPage(mgrV.id);if(!f)return;var p=f.p,img=document.getElementById('mgr-v-img'),tok=++mgrV.tok;
+  document.getElementById('mgr-v-title').textContent='Page '+f.n+'/'+mgrPages.length+' - '+p.name;
+  document.getElementById('mgr-v-crop').classList.toggle('active',mgrV.crop);
+  document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);
+  var show=function(u){img.onload=function(){mgrVSize();};img.src=u;if(img.complete)mgrVSize();};
+  if(p.raw)show(p.raw);
+  else mgrCanvas(p,1600,false).then(function(c){p.raw=c.toDataURL('image/jpeg',.9);if(tok===mgrV.tok)show(p.raw);});
+}
+function mgrVSize(){
+  var img=document.getElementById('mgr-v-img'),body=document.getElementById('mgr-v-body');
+  if(!img.naturalWidth)return;
+  var bw=body.clientWidth-24,bh=body.clientHeight-24,r=img.naturalHeight/img.naturalWidth;
+  img.style.width=Math.max(60,Math.min(bw,bh/r)*mgrV.z)+'px';
+  mgrVDraw();
+}
+function mgrVZoom(d){mgrV.z=d===0?1:Math.max(.25,Math.min(5,mgrV.z*(d>0?1.25:.8)));mgrVSize();}
+function mgrVCropToggle(){mgrV.crop=!mgrV.crop;document.getElementById('mgr-v-crop').classList.toggle('active',mgrV.crop);document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);}
+function mgrVCropClear(){
+  var f=mgrPage(mgrV.id);if(!f)return;f.p.crop=null;mgrV.rect=null;mgrChanged(f.p);mgrVDraw();
+}
+function mgrVDraw(){
+  var f=mgrPage(mgrV.id),box=document.getElementById('mgr-v-box');if(!f)return;
+  var r=mgrV.rect||f.p.crop;
+  if(!r){box.style.display='none';return;}
+  box.style.display='block';box.style.left=r.x*100+'%';box.style.top=r.y*100+'%';box.style.width=r.w*100+'%';box.style.height=r.h*100+'%';
+}
+function mgrViewerInit(){
+  var wrap=document.getElementById('mgr-v-wrap');
+  var pt=function(e){var b=wrap.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))};};
+  var norm=function(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};};
+  wrap.addEventListener('pointerdown',function(e){
+    if(!mgrV.crop)return;
+    var f=mgrPage(mgrV.id);if(!f)return;
+    var cur=mgrV.rect||f.p.crop,q=pt(e),c=e.target&&e.target.getAttribute&&e.target.getAttribute('data-c');
+    if(c&&cur){
+      var fx=(c.indexOf('w')>=0)?cur.x+cur.w:cur.x, fy=(c.indexOf('n')>=0)?cur.y+cur.h:cur.y;
+      mgrV.drag={mode:'new',a:{x:fx,y:fy}};
+    }else if(cur&&q.x>=cur.x&&q.x<=cur.x+cur.w&&q.y>=cur.y&&q.y<=cur.y+cur.h){
+      mgrV.drag={mode:'move',dx:q.x-cur.x,dy:q.y-cur.y,w:cur.w,h:cur.h};
+    }else mgrV.drag={mode:'new',a:q};
+    mgrV.rect=cur||{x:q.x,y:q.y,w:0,h:0};
+    try{wrap.setPointerCapture(e.pointerId);}catch(x){}
+    e.preventDefault();
+  });
+  wrap.addEventListener('pointermove',function(e){
+    var d=mgrV.drag;if(!d)return;var q=pt(e);
+    if(d.mode==='new')mgrV.rect=norm(d.a,q);
+    else mgrV.rect={x:Math.max(0,Math.min(1-d.w,q.x-d.dx)),y:Math.max(0,Math.min(1-d.h,q.y-d.dy)),w:d.w,h:d.h};
+    mgrVDraw();
+  });
+  var end=function(){
+    var d=mgrV.drag;if(!d)return;mgrV.drag=null;
+    var f=mgrPage(mgrV.id),r=mgrV.rect;mgrV.rect=null;if(!f)return;
+    if(r&&r.w>0.02&&r.h>0.02)f.p.crop=r;
+    mgrVDraw();mgrChanged(f.p);
+  };
+  wrap.addEventListener('pointerup',end);wrap.addEventListener('pointercancel',end);
+  window.addEventListener('resize',function(){if(document.getElementById('mgr-viewer').classList.contains('show'))mgrVSize();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.getElementById('mgr-viewer').classList.contains('show'))mgrCloseViewer();});
+  document.getElementById('mgr-prev-img').addEventListener('click',function(){mgrOpenViewer();});
+}
+
+/* Copie d'une page dans un PDF, avec rotation et recadrage (CropBox) */
+function mgrAddTo(fin,p,cache){
+  var lp=cache[p.docId]?Promise.resolve(cache[p.docId]):PDFLib.PDFDocument.load(p.bytes.slice(0)).then(function(d){cache[p.docId]=d;return d;});
+  return lp.then(function(src){return fin.copyPages(src,[p.idx]);}).then(function(cps){
+    var pg=cps[0],R=(((pg.getRotation().angle||0)+(p.rot||0))%360+360)%360;
+    if(p.rot)pg.setRotation(PDFLib.degrees(R));
+    var c=p.crop;
+    if(c){
+      var B=pg.getCropBox(),W=B.width,H=B.height,x,y,w,h;
+      if(R===0){x=c.x*W;y=(1-c.y-c.h)*H;w=c.w*W;h=c.h*H;}
+      else if(R===90){x=c.y*W;y=c.x*H;w=c.h*W;h=c.w*H;}
+      else if(R===180){x=(1-c.x-c.w)*W;y=c.y*H;w=c.w*W;h=c.h*H;}
+      else{x=(1-c.y-c.h)*W;y=(1-c.x-c.w)*H;w=c.h*W;h=c.w*H;}
+      pg.setCropBox(B.x+x,B.y+y,w,h);
+    }
+    fin.addPage(pg);
+  });
+}
+function mgrSave(blob,name){
+  var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(url);},4000);
+}
+function mgrExtract(fmt){
+  if(!mgrPages.length)return;
+  /* le sélecteur de dossier doit être ouvert dans le geste de clic, avant les calculs */
+  var dirP=window.showDirectoryPicker?window.showDirectoryPicker({id:'pdf-manager-extract',mode:'readwrite'}):Promise.resolve(null);
+  dirP.then(function(dir){
+    toast('Extraction de '+mgrPages.length+' page(s)...');
+    var cache={},w=Math.max(2,String(mgrPages.length).length),n=0;
+    var out=function(name,blob){
+      if(dir)return dir.getFileHandle(name,{create:true}).then(function(h){return h.createWritable();}).then(function(wr){return wr.write(blob).then(function(){return wr.close();});});
+      mgrSave(blob,name);return new Promise(function(r){setTimeout(r,250);});
+    };
+    var chain=Promise.resolve();
+    mgrPages.forEach(function(p,i){
+      chain=chain.then(function(){
+        var base=(cleanName(p.name,60)||'document')+'_p'+('0000'+(i+1)).slice(-w);
+        if(fmt==='jpg')return mgrCanvas(p,1800,true).then(function(c){return c.toDataURL('image/jpeg',.92);}).then(function(u){
+          var bin=atob(u.split(',')[1]),a=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);
+          return out(base+'.jpg',new Blob([a],{type:'image/jpeg'}));
+        }).then(function(){n++;});
+        return PDFLib.PDFDocument.create().then(function(o){
+          return mgrAddTo(o,p,cache).then(function(){return o.save();});
+        }).then(function(bytes){return out(base+'.pdf',new Blob([bytes],{type:'application/pdf'}));}).then(function(){n++;});
+      });
+    });
+    return chain.then(function(){toast(n+' fichier(s) extrait(s).','success');});
+  }).catch(function(e){ if(e&&e.name==='AbortError'){toast('Extraction annulee.');return;} toast('Erreur : '+(e&&e.message),'danger'); });
+}
+function mgrExport(){
+  if(!mgrPages.length)return;
+  toast('Generation du PDF final...');
+  var finRef, cache={};
+  PDFLib.PDFDocument.create().then(function(fin){
+    finRef = fin;
+    var chain = Promise.resolve();
+    mgrPages.forEach(function(p){
+      chain = chain.then(function(){
+        return mgrAddTo(finRef,p,cache);
+      });
+    });
+    return chain;
+  }).then(function(){
+    return finRef.save();
+  }).then(function(b){
+    var url=URL.createObjectURL(new Blob([b],{type:'application/pdf'}));
+    var a=document.createElement('a');a.href=url;a.download=exportName('arrange');
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},4000);
+    toast('PDF exporte avec succes !','success');
+  }).catch(function(e){ toast('Erreur : '+e.message,'danger'); });
+}
+function mgrReset(){
+  showConfirm('Vider toutes les pages ?','Cette action supprimera toutes les vignettes chargees.',function(){
+    mgrCloseViewer();mgrPages=[];mgrCtr=0;mgrPjs={};mgrSel=null;mgrShowPrev(null);mgrRenderUI();refreshExportBtn();
+    toast('Toutes les pages ont ete supprimees.','success');
+  });
+}
+
+function hexRgb(hex){
+  hex=hex.replace('#','');if(hex.length===3)hex=hex.split('').map(function(c){return c+c;}).join('');
+  return{r:parseInt(hex.slice(0,2),16),g:parseInt(hex.slice(2,4),16),b:parseInt(hex.slice(4,6),16)};
+}
+function toast(msg,type){
+  type = type || 'primary';
+  var el=document.createElement('div');
+  el.className='toast align-items-center text-bg-'+type+' border-0 show position-fixed bottom-0 start-50 translate-middle-x mb-3';
+  el.style.zIndex=9999;el.innerHTML='<div class="d-flex"><div class="toast-body"></div></div>';
+  el.querySelector('.toast-body').textContent = msg;
+  document.body.appendChild(el);setTimeout(function(){el.remove();},3000);
+}
+function showConfirm(title,msg,onOk){
+  document.getElementById('confirm-title').textContent=title;
+  document.getElementById('confirm-msg').textContent=msg;
+  var ok=document.getElementById('confirm-ok'),cancel=document.getElementById('confirm-cancel');
+  var nok=ok.cloneNode(true);ok.parentNode.replaceChild(nok,ok);
+  nok.addEventListener('click',function(){bsConfirm.hide();onOk();});
+  cancel.onclick=function(){bsConfirm.hide();};
+  bsConfirm.show();
+}
+</script>
+<script>
+/* ============================================================================
+   MISE À JOUR DE L'APPLICATION
+   La dernière version est lue dans le dépôt public de diffusion (app-releases, dossier pdf-manager).
+   - Vérification automatique à l'ouverture, au plus une fois par période (12 h) ; résultat gardé dans le
+     navigateur (localStorage « pdfm-upd »). Hors période, aucun accès Internet.
+   - Bouton de version (barre du haut) : vérification à la demande et mise à jour.
+   - « Mettre à jour » : l'application demande le dossier qui contient son fichier (mémorisé ensuite),
+     copie la version actuelle dans le sous-dossier « sauvegardes », puis remplace le fichier. Sans accès au
+     dossier (Firefox, Safari) : téléchargement de la nouvelle version.
+   Ne pas renommer le dossier ni le fichier du dépôt public sans adapter UPDATE_URL.
+   ========================================================================== */
+(function(){
+'use strict';
+const APP_VERSION = '1.2.2';              /* version de l'application : CHANGELOG.md */
+const APP_ID = 'pdf-manager';
+const APP_FILE = 'pdf-manager.html';
+const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
+const UPD_KEY = 'pdfm-upd', UPD_HOURS = 12;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const vcmp = (a,b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for(let i=0;i<3;i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)<(y[i]||0) ? -1 : 1; } return 0; };
+const fmt = d => d.toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'});
+const ts = d => { const p = n => String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds()); };
+
+let UPD = {};
+try{ UPD = JSON.parse(localStorage.getItem(UPD_KEY)||'{}') || {}; }catch(e){}
+function note(version, err){
+  if(err) UPD.err = err; else { UPD.t = Date.now(); UPD.latest = version; delete UPD.err; }
+  try{ localStorage.setItem(UPD_KEY, JSON.stringify(UPD)); }catch(e){}
+  icon();
+}
+const updErr = e => e instanceof TypeError ? 'serveur inaccessible (réseau bloqué ou hors ligne)' : String(e && e.message || e);
+
+/* bouton de version : normal, nouvelle version disponible (pastille), vérification échouée (avertissement) */
+function icon(){
+  const b = $('btn-ver'); if(!b) return;
+  let txt = 'v'+APP_VERSION, cls = 'text-secondary', tip = 'Version '+APP_VERSION+'. Cliquer pour rechercher une mise à jour.'+
+    (UPD.t ? '\nDernière vérification le '+fmt(new Date(UPD.t))+'.' : '');
+  if(UPD.err){ txt = '⚠ '+txt; cls = 'text-warning'; tip = 'La vérification des mises à jour a échoué : '+UPD.err+'\nCliquer pour réessayer.'; }
+  else if(UPD.latest && vcmp(UPD.latest, APP_VERSION)>0){ txt = '● '+txt; cls = 'text-success fw-semibold'; tip = 'Version '+UPD.latest+' disponible : cliquer pour mettre à jour.'; }
+  b.className = 'btn btn-sm btn-link text-decoration-none px-1 '+cls; b.textContent = txt; b.title = tip;
+}
+
+function parseApp(html){
+  const v = /const APP_VERSION = '(\d+\.\d+\.\d+)';/.exec(html);
+  if(!v || !/const APP_ID = '(pdf-manager)';/.test(html)) throw new Error('ce fichier n\'est pas l\'application PDF Manager.');
+  return {version:v[1]};
+}
+async function fetchLatest(){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 20000);
+  try{ const r = await fetch(UPDATE_URL, {cache:'no-store', signal:ctl.signal});
+       if(!r.ok) throw new Error('le serveur a répondu '+r.status+'.');
+       return await r.text(); }
+  catch(e){ throw e.name==='AbortError' ? new Error('délai dépassé (20 s).') : e; }
+  finally{ clearTimeout(t); }
+}
+
+/* mémorisation du dossier de l'application (IndexedDB) */
+function idb(){ return new Promise((ok,ko)=>{ const r = indexedDB.open('pdf-manager',1);
+  r.onupgradeneeded = ()=>r.result.createObjectStore('kv'); r.onsuccess = ()=>ok(r.result); r.onerror = ()=>ko(r.error); }); }
+async function idbGet(k){ try{ const d = await idb(); return await new Promise(ok=>{ const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = ()=>ok(q.result); q.onerror = ()=>ok(null); }); }catch(e){ return null; } }
+async function idbSet(k,v){ try{ const d = await idb(); await new Promise(ok=>{ const t = d.transaction('kv','readwrite'); t.objectStore('kv').put(v,k); t.oncomplete = ok; t.onerror = ok; }); }catch(e){} }
+async function perm(h, ask){ const o = {mode:'readwrite'};
+  if((await h.queryPermission(o))==='granted') return true;
+  return ask && (await h.requestPermission(o))==='granted'; }
+
+let bs = null;
+const body = h => { $('upd-body').innerHTML = h; };
+const foot = h => { $('upd-foot').innerHTML = h; };
+const closeBtn = '<button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>';
+const download = html => { const u = URL.createObjectURL(new Blob([html],{type:'text/html'}));
+  const a = document.createElement('a'); a.href = u; a.download = APP_FILE; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u), 4000); };
+
+async function dialog(given){
+  if(!bs) bs = new bootstrap.Modal($('updModal'));
+  body('Recherche de la dernière version publiée…'); foot(closeBtn); bs.show();
+  const useFile = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.html,text/html';
+    i.onchange = async()=>{ if(i.files[0]) dialog(await i.files[0].text()); }; i.click(); };
+  const fileBtn = '<button class="btn btn-sm btn-outline-secondary me-auto" id="upd-file">Utiliser un fichier téléchargé…</button>';
+  let html, app;
+  try{ html = given!=null ? given : await fetchLatest(); app = parseApp(html); if(given==null) note(app.version); }
+  catch(e){
+    if(given==null) note(null, updErr(e));
+    body('<div class="alert alert-warning py-2"><b>Impossible de lire la dernière version.</b> '+esc(e.message||e)+'</div>'+
+      '<p class="mb-0">Si le réseau bloque l\'accès à GitHub, téléchargez <a href="'+UPDATE_URL+'" target="_blank" rel="noopener">le fichier de la dernière version</a> '+
+      'depuis un poste qui y accède, puis choisissez-le ici.</p>');
+    foot(fileBtn+'<button class="btn btn-sm btn-outline-secondary" id="upd-retry">Réessayer</button>'+closeBtn);
+    $('upd-file').onclick = useFile; $('upd-retry').onclick = ()=>dialog(); return;
+  }
+  const c = vcmp(app.version, APP_VERSION);
+  if(c<=0){
+    body('<p class="mb-0">'+(c===0 ? 'Vous utilisez déjà la dernière version publiée (<b>'+esc(APP_VERSION)+'</b>).'
+      : 'La version proposée (<b>'+esc(app.version)+'</b>) est plus ancienne que celle que vous utilisez (<b>'+esc(APP_VERSION)+'</b>) : rien à faire.')+'</p>');
+    foot(fileBtn+closeBtn); $('upd-file').onclick = useFile; return;
+  }
+  const fs = typeof window.showDirectoryPicker==='function';
+  body('<p>La version <b>'+esc(app.version)+'</b> est disponible (vous utilisez la <b>'+esc(APP_VERSION)+'</b>).</p>'+
+    (fs ? '<ul class="mb-2 ps-3"><li>Le navigateur ne peut pas retrouver seul le fichier de l\'application : <b>vous choisirez le dossier</b> qui le contient (une seule fois).</li>'+
+      '<li>La version actuelle est copiée dans le sous-dossier <b>sauvegardes</b>, puis le fichier est remplacé par la nouvelle version.</li>'+
+      '<li>Les signatures du coffre sont conservées par le navigateur. Les PDF en cours (Éditeur, Arrange) sont perdus au rechargement : exportez-les avant.</li></ul>'
+    : '<div class="alert alert-warning py-2 mb-0">Ce navigateur ne permet pas à l\'application de se remplacer elle-même. Téléchargez la nouvelle version et mettez-la à la place de l\'ancienne.</div>'));
+  foot(fileBtn+(fs ? '<button class="btn btn-sm btn-outline-secondary" id="upd-dl">Télécharger seulement</button><button class="btn btn-sm btn-primary" id="upd-go">Mettre à jour…</button>'
+                   : '<button class="btn btn-sm btn-primary" id="upd-dl">Télécharger la nouvelle version</button>'));
+  $('upd-file').onclick = useFile; $('upd-dl').onclick = ()=>download(html);
+  if($('upd-go')) $('upd-go').onclick = ()=>apply(app, html);
+}
+
+/* le fichier de l'application dans son dossier : celui de l'adresse de la page, sinon un .html de la version ouverte */
+async function findApp(dir){
+  const ok = async fh => { try{ const t = await (await fh.getFile()).text();
+    const m = /const APP_VERSION = '(\d+\.\d+\.\d+)';/.exec(t);
+    return m && m[1]===APP_VERSION && /const APP_ID = '(pdf-manager)';/.test(t) ? t : null; }catch(e){ return null; } };
+  let name = ''; try{ name = decodeURIComponent(location.pathname.split('/').pop()||''); }catch(e){}
+  if(name){ try{ const fh = await dir.getFileHandle(name), t = await ok(fh); if(t!=null) return {fh:fh, t:t}; }catch(e){} }
+  for await (const [n,h] of dir.entries()){
+    if(h.kind==='file' && /\.html?$/i.test(n)){ const t = await ok(h); if(t!=null) return {fh:h, t:t}; } }
+  return null;
+}
+async function apply(app, html){
+  const log = [], say = (t,ko) => { log.push('<li'+(ko?' class="text-danger"':'')+'>'+t+'</li>'); body('<ul class="mb-0 ps-3">'+log.join('')+'</ul>'); };
+  const stop = msg => { say('<b>'+msg+'</b> Rien n\'a été modifié.', true); foot(closeBtn); };
+  foot('');
+  try{
+    let dir = await idbGet('dir'), af = null;
+    if(dir){ try{ if(await perm(dir, true)) af = await findApp(dir); }catch(e){} }
+    if(!af){
+      try{ dir = await window.showDirectoryPicker({id:'pdf-manager-app', mode:'readwrite'}); }
+      catch(e){ if(e.name==='AbortError'){ dialog(html); return; } throw e; }
+      if(!(await perm(dir, true))){ stop('Le navigateur n\'a pas obtenu le droit de modifier le dossier « '+esc(dir.name)+' ».'); return; }
+      af = await findApp(dir);
+      if(!af){ stop('Le dossier « '+esc(dir.name)+' » ne contient pas la version '+esc(APP_VERSION)+' de l\'application ouverte. Choisissez le dossier du fichier à partir duquel cette page a été ouverte.'); return; }
+      await idbSet('dir', dir);
+    }
+    say('Application actuelle : <b>'+esc(af.fh.name)+'</b> (version '+esc(APP_VERSION)+').');
+    // sauvegarde : sans elle, on s'arrête
+    try{
+      const bd = await dir.getDirectoryHandle('sauvegardes', {create:true});
+      const base = af.fh.name.replace(/\.html?$/i,'');
+      let name = base+' '+APP_VERSION+'.html';
+      try{ const ex = await (await bd.getFileHandle(name)).getFile(); if(await ex.text()!==af.t) name = base+' '+APP_VERSION+' ('+ts(new Date())+').html'; else name = ''; }
+      catch(e){ if(e.name!=='NotFoundError') throw e; }
+      if(name){ const w = await (await bd.getFileHandle(name,{create:true})).createWritable(); await w.write(af.t); await w.close(); }
+      say('Application sauvegardée : <code>sauvegardes\\'+esc(name || base+' '+APP_VERSION+'.html')+'</code>.');
+    }catch(e){ console.error(e); stop('La sauvegarde de l\'application a échoué ('+esc(e.message||e)+').'); return; }
+    // remplacement
+    try{ const w = await af.fh.createWritable(); await w.write(html); await w.close(); }
+    catch(e){ console.error(e); stop('Le fichier de l\'application n\'a pas pu être remplacé ('+esc(e.message||e)+').'); return; }
+    say('Application remplacée par la version <b>'+esc(app.version)+'</b>.');
+    body($('upd-body').innerHTML+'<div class="alert alert-success py-2 mt-2 mb-0">Mise à jour terminée. Rechargez la page pour utiliser la version '+esc(app.version)+'.</div>');
+    foot(closeBtn+'<button class="btn btn-sm btn-primary" id="upd-reload">Recharger la page</button>');
+    $('upd-reload').onclick = ()=>location.reload();
+  }catch(e){
+    console.error(e);
+    body('<div class="alert alert-danger py-2 mb-0"><b>La mise à jour a échoué.</b> '+esc(e.message||e)+'</div>'); foot(closeBtn);
+  }
+}
+
+function init(){
+  const b = $('btn-ver'); if(!b) return;
+  b.onclick = ()=>dialog(); icon();
+  const due = !UPD.t || Date.now()-UPD.t >= UPD_HOURS*3600000;
+  if(due) fetchLatest().then(parseApp).then(a=>note(a.version), e=>note(null, updErr(e)));
+}
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>

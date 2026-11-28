@@ -97,6 +97,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .pg-card{width:150px;background:var(--bs-tertiary-bg);border-radius:10px;overflow:hidden;
   border:2px solid transparent;transition:all .2s;cursor:grab;position:relative;user-select:none;}
 .pg-card:active{cursor:grabbing;}
+.pg-card{-webkit-touch-callout:none;-webkit-user-select:none;}
 .pg-card:hover{border-color:var(--bs-primary);transform:translateY(-3px);box-shadow:0 8px 24px rgba(79,70,229,.22);}
 .pg-card.dragging{opacity:.35;border-color:var(--bs-info);transform:scale(.97);}
 .pg-card.sel{border-color:var(--bs-primary);box-shadow:0 0 0 3px rgba(13,110,253,.25);}
@@ -108,7 +109,39 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;min-height:200px;overflow:hidden;}
 #mgr-prev-img{max-width:100%;max-height:calc(100vh - 170px);display:none;}
 #mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
-@media (max-width:900px){#mgr-prev{display:none;}}
+#mgr-prev.hid{display:none!important;}
+#mgr-prev-img{cursor:zoom-in;}
+.pg-rot{width:22px;height:22px;border-radius:5px;background:var(--bs-secondary-bg);border:1px solid var(--bs-border-color);color:var(--bs-body-color);
+  cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0;}
+#mgr-hint button{font-size:.8rem;vertical-align:baseline;}
+@media (max-width:900px){
+  #mgr-main{flex-direction:column;gap:12px;}
+  #mgr-prev{width:100%;position:static;order:-1;}
+  #mgr-prev-box{min-height:120px;}
+  #mgr-prev-img{max-height:38vh;}
+  #mgr-body{padding:12px 10px 20px;}
+  .pg-card{width:calc(50% - 7px);}
+}
+@media(max-width:700px){
+  #app-nav{flex-wrap:wrap;row-gap:.35rem;}
+  .tab-toolbar{flex-wrap:wrap;overflow:visible;white-space:normal;row-gap:.35rem;}
+  .tab-toolbar .btn-group{flex-wrap:wrap;max-width:100%;}
+  .tab-toolbar .btn{padding:.2rem .45rem;font-size:.78rem;}
+}
+#mgr-viewer{display:none;position:fixed;inset:0;z-index:2000;background:#111;flex-direction:column;}
+#mgr-viewer.show{display:flex;}
+#mgr-v-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:var(--bs-tertiary-bg);border-bottom:1px solid var(--bs-border-color);}
+#mgr-v-title{flex:1 1 140px;min-width:0;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mgr-v-body{flex:1;overflow:auto;display:flex;padding:12px;}
+#mgr-v-wrap{position:relative;margin:auto;line-height:0;overflow:hidden;background:#fff;flex-shrink:0;}
+#mgr-v-wrap.cropping{touch-action:none;cursor:crosshair;}
+#mgr-v-img{display:block;user-select:none;-webkit-user-drag:none;}
+#mgr-v-box{position:absolute;display:none;border:2px solid #0d6efd;box-shadow:0 0 0 9999px rgba(0,0,0,.55);box-sizing:border-box;}
+#mgr-v-wrap.cropping #mgr-v-box{cursor:move;}
+#mgr-v-box i{position:absolute;width:20px;height:20px;background:#0d6efd;display:none;}
+#mgr-v-wrap.cropping #mgr-v-box i{display:block;}
+#mgr-v-box i[data-c=nw]{left:0;top:0;cursor:nwse-resize;}#mgr-v-box i[data-c=ne]{right:0;top:0;cursor:nesw-resize;}
+#mgr-v-box i[data-c=sw]{left:0;bottom:0;cursor:nesw-resize;}#mgr-v-box i[data-c=se]{right:0;bottom:0;cursor:nwse-resize;}
 .pg-thumb{width:100%;aspect-ratio:.707;background:var(--bs-body-bg);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;}
 .pg-thumb img{width:100%;height:100%;object-fit:contain;}
 .pg-ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s;font-size:1.5rem;}
@@ -132,7 +165,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   <span style="flex-shrink:0;margin-right:.15rem;">
     <span class="brand-pdf">PDF</span><span class="brand-rest"> Manager</span>
   </span>
-  <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-1 hide-xs" id="btn-ver"
+  <button type="button" class="btn btn-sm btn-link text-secondary text-decoration-none px-1" id="btn-ver"
           title="Version de l'application" style="font-size:.78rem;white-space:nowrap;flex-shrink:0"></button>
 
   <select class="form-select form-select-sm" id="mode-sel" onchange="switchMode(this.value)"
@@ -159,13 +192,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       + Ajouter PDF
     </button>
     <input type="file" id="mgr-fi" accept=".pdf" multiple style="display:none">
-    <div class="btn-group btn-group-sm" id="mgr-extract" style="display:none">
-      <button type="button" class="btn btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="Un fichier par page">Extraire</button>
-      <ul class="dropdown-menu">
-        <li><a class="dropdown-item" href="#" onclick="mgrExtract('jpg');return false">Chaque page en JPG</a></li>
-        <li><a class="dropdown-item" href="#" onclick="mgrExtract('pdf');return false">Chaque page en PDF</a></li>
-      </ul>
-    </div>
     <button class="btn btn-sm btn-outline-secondary" id="mgr-reset-btn" style="display:none" onclick="mgrReset()">
       Vider
     </button>
@@ -176,6 +202,15 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   <button class="btn btn-sm btn-outline-success" id="btn-export" onclick="doExport()" disabled>
     Exporter
   </button>
+  <div class="btn-group btn-group-sm" id="export-mgr" style="display:none">
+    <button type="button" class="btn btn-outline-success dropdown-toggle" id="btn-export-mgr" data-bs-toggle="dropdown" disabled>Exporter</button>
+    <ul class="dropdown-menu dropdown-menu-end">
+      <li><a class="dropdown-item" href="#" onclick="mgrExport();return false">PDF assemble (un seul fichier)</a></li>
+      <li><hr class="dropdown-divider"></li>
+      <li><a class="dropdown-item" href="#" onclick="mgrExtract('pdf');return false">Un PDF par page</a></li>
+      <li><a class="dropdown-item" href="#" onclick="mgrExtract('jpg');return false">Un JPG par page</a></li>
+    </ul>
+  </div>
 </nav>
 
 <div id="toolbar-area" class="border-bottom bg-body-secondary">
@@ -296,11 +331,17 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         </div>
       </div>
       <div id="mgr-pages" style="display:none">
-        <div id="mgr-hint">Glissez les vignettes (un trait indique la position) pour reorganiser - clic = apercu fixe - utilisez la croix pour supprimer une page</div>
+        <div id="mgr-hint">Glissez les vignettes (un trait indique la position) pour reorganiser - clic = apercu fixe (double-clic : grand affichage ; au doigt : appui long puis glisser) - utilisez la croix pour supprimer une page
+          <button type="button" class="btn btn-link p-0 ms-2" id="mgr-prev-toggle" onclick="mgrTogglePrev()"></button></div>
         <div id="mgr-strip">+ Ajouter d'autres fichiers PDF (clic ou glisser-deposer)</div>
         <div id="mgr-main">
           <div id="pages-grid"><div id="mgr-line"></div></div>
           <div id="mgr-prev">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="small fw-semibold">Apercu</span>
+              <span><button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="mgrOpenViewer()">Agrandir</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="mgrTogglePrev()">Masquer</button></span>
+            </div>
             <div id="mgr-prev-box"><img id="mgr-prev-img" alt="Apercu de la page"><span id="mgr-prev-ph" class="small text-body-secondary p-3 text-center">Survolez une page pour l'apercevoir, cliquez pour la garder affichee</span></div>
             <div id="mgr-prev-cap"></div>
           </div>
@@ -308,6 +349,23 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       </div>
     </div>
   </div>
+</div>
+
+<div id="mgr-viewer">
+  <div id="mgr-v-bar">
+    <span id="mgr-v-title"></span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(-1)" title="Page precedente">&lsaquo;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVNav(1)" title="Page suivante">&rsaquo;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,-90)" title="Rotation a gauche">&#8634;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrRotate(null,90)" title="Rotation a droite">&#8635;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="mgr-v-crop" onclick="mgrVCropToggle()">Recadrer</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVCropClear()">Sans recadrage</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(-1)" title="Reduire">&minus;</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(0)" title="Ajuster a la fenetre">Ajuster</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="mgrVZoom(1)" title="Agrandir">+</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="mgrCloseViewer()">Fermer</button>
+  </div>
+  <div id="mgr-v-body"><div id="mgr-v-wrap"><img id="mgr-v-img" alt="Page"><div id="mgr-v-box"><i data-c="nw"></i><i data-c="ne"></i><i data-c="sw"></i><i data-c="se"></i></div></div></div>
 </div>
 
 <div class="modal fade" id="sigModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
@@ -463,6 +521,8 @@ function switchMode(m) {
   document.getElementById('toolbar-area').style.display = m === 'editor' ? '' : 'none';
   document.getElementById('nav-editor').style.display   = m === 'editor' ? 'flex' : 'none';
   document.getElementById('nav-manager').style.display  = m === 'manager' ? 'flex' : 'none';
+  document.getElementById('btn-export').style.display   = m === 'manager' ? 'none' : '';
+  document.getElementById('export-mgr').style.display   = m === 'manager' ? '' : 'none';
   refreshExportBtn();
 }
 /* Nom du PDF exporté.
@@ -494,6 +554,7 @@ function refreshExportBtn() {
   refreshToolbarState();
   document.getElementById('btn-export').disabled =
     currentMode === 'editor' ? !modBytes : mgrPages.length === 0;
+  document.getElementById('btn-export-mgr').disabled = mgrPages.length === 0;
 }
 
 var modDoc = null, modBytes = null, modPage = 1, modTotal = 0, modName = '';
@@ -1562,9 +1623,11 @@ function processPageAnns(doc, ps, pa, fonts, FMAP) {
   return chain;
 }
 
-var mgrPages=[],mgrCtr=0,mgrDrag=null,mgrSel=null,mgrHover=null,mgrPjs={},mgrPrevTok=0,mgrPrevTimer=null,mgrDrop=null;
+var mgrPages=[],mgrCtr=0,mgrDrag=null,mgrSel=null,mgrHover=null,mgrPjs={},mgrPrevTok=0,mgrPrevTimer=null,mgrDrop=null,mgrShown=null,mgrPrevHid=false;
 
 function mgrInit(){
+  try{mgrPrevHid=localStorage.getItem('pdfm-prev')==='0';}catch(e){}
+  mgrApplyPrev();mgrViewerInit();
   var fi=document.getElementById('mgr-fi');
   var dz=document.getElementById('mgr-dz');
   var strip=document.getElementById('mgr-strip');
@@ -1609,8 +1672,9 @@ function mgrLoadPDF(file){
         var chain = Promise.resolve();
         var loop = function(i) {
           if (i>=n) return Promise.resolve();
-          return mgrThumb(pjsDoc,i+1).then(function(thumb){
-            mgrPages.push({id:id+'_'+i,docId:id,bytes:raw,idx:i,name:name,thumb:thumb});
+          var pg={id:id+'_'+i,docId:id,bytes:raw,idx:i,name:name,thumb:'',rot:0,crop:null};
+          return mgrRefreshThumb(pg).then(function(){
+            mgrPages.push(pg);
             return loop(i+1);
           });
         };
@@ -1619,14 +1683,32 @@ function mgrLoadPDF(file){
     });
   }).catch(function(){ toast('Impossible de lire : '+file.name,'danger'); });
 }
-function mgrThumb(pjsDoc,n){
-  return pjsDoc.getPage(n).then(function(page){
-    var vp=page.getViewport({scale:1}),v2=page.getViewport({scale:300/vp.width});
-    var c=document.createElement('canvas');c.width=v2.width;c.height=v2.height;
-    return page.render({canvasContext:c.getContext('2d'),viewport:v2}).promise.then(function(){
-      return c.toDataURL('image/jpeg',.75);
+/* Rendu d'une page avec sa rotation (p.rot) et, si crop, son recadrage (p.crop : fractions x,y,w,h de la page affichee). */
+function mgrCanvas(p,width,withCrop){
+  return mgrPjs[p.docId].getPage(p.idx+1).then(function(page){
+    var rot=(((page.rotate||0)+(p.rot||0))%360+360)%360;
+    var cr=withCrop&&p.crop?p.crop:null;
+    var vp=page.getViewport({scale:1,rotation:rot});
+    var sc=width/(vp.width*(cr?cr.w:1));
+    sc=Math.min(sc,4096/Math.max(vp.width,vp.height));
+    var v2=page.getViewport({scale:sc,rotation:rot});
+    var c=document.createElement('canvas');c.width=Math.max(1,Math.round(v2.width));c.height=Math.max(1,Math.round(v2.height));
+    var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+    return page.render({canvasContext:ctx,viewport:v2}).promise.then(function(){
+      if(!cr)return c;
+      var sx=Math.round(cr.x*c.width),sy=Math.round(cr.y*c.height),sw=Math.max(1,Math.round(cr.w*c.width)),sh=Math.max(1,Math.round(cr.h*c.height));
+      var o=document.createElement('canvas');o.width=sw;o.height=sh;
+      o.getContext('2d').drawImage(c,sx,sy,sw,sh,0,0,sw,sh);
+      return o;
     });
   });
+}
+function mgrRefreshThumb(p){
+  return mgrCanvas(p,300,true).then(function(c){p.thumb=c.toDataURL('image/jpeg',.75);});
+}
+function mgrChanged(p){
+  p.big=null;
+  return mgrRefreshThumb(p).then(function(){mgrRenderUI();});
 }
 function mgrRenderUI(){
   var n=mgrPages.length,grid=document.getElementById('pages-grid');
@@ -1637,7 +1719,7 @@ function mgrRenderUI(){
   document.getElementById('mgr-strip').classList.toggle('show',n>0);
   document.getElementById('mgr-hint').classList.toggle('show',n>0);
   document.getElementById('mgr-reset-btn').style.display=n?'':'none';
-  document.getElementById('mgr-extract').style.display=n?'':'none';
+  refreshExportBtn();
   if(mgrSel&&!mgrPages.some(function(x){return x.id===mgrSel;}))mgrSel=null;
   var line=document.getElementById('mgr-line');
   grid.innerHTML='';grid.appendChild(line);line.style.display='none';mgrDrop=null;
@@ -1646,11 +1728,15 @@ function mgrRenderUI(){
     card.className='pg-card'+(p.id===mgrSel?' sel':'');card.draggable=true;card.dataset.id=p.id;
     card.innerHTML='<div class="pg-thumb"><img src="'+p.thumb+'" loading="lazy"><div class="pg-ov">::</div></div>'+
       '<div class="pg-meta"><span class="pg-num">'+(i+1)+'</span><span class="pg-src" title="'+p.name+'">'+p.name+'</span>'+
-      '<button class="pg-del" title="Supprimer">X</button></div>';
+      '<button class="pg-rot" title="Rotation a droite">&#8635;</button><button class="pg-del" title="Supprimer">X</button></div>';
+    card.querySelector('.pg-rot').addEventListener('click',function(e){e.stopPropagation();mgrRotate(p.id,90);});
+    card.addEventListener('dblclick',function(){mgrOpenViewer(p.id);});
     card.querySelector('.pg-del').addEventListener('click',function(e){
       e.stopPropagation();mgrPages=mgrPages.filter(function(x){return x.id!==p.id;});mgrRenderUI();refreshExportBtn();
     });
-    card.addEventListener('click',function(){mgrSel=(mgrSel===p.id?null:p.id);mgrHover=null;
+    card.addEventListener('click',function(){
+      if(window.matchMedia&&window.matchMedia('(max-width:900px)').matches){mgrOpenViewer(p.id);return;}
+      mgrSel=(mgrSel===p.id?null:p.id);mgrHover=null;
       var cs=document.querySelectorAll('#pages-grid .pg-card');
       for(var q=0;q<cs.length;q++)cs[q].classList.toggle('sel',cs[q].dataset.id===mgrSel);
       mgrShowPrev(mgrSel||p.id);});
@@ -1667,19 +1753,65 @@ function mgrRenderUI(){
     card.addEventListener('drop',function(e){
       if(!mgrDrag)return;
       e.preventDefault();e.stopPropagation();
-      var d=mgrDrop;mgrHideLine();
-      if(!d)return;
-      var si=-1,ti=-1;
-      for(var k=0;k<mgrPages.length;k++){if(mgrPages[k].id===mgrDrag)si=k;if(mgrPages[k].id===d.id)ti=k;}
-      if(si<0||ti<0)return;
-      var ins=ti+(d.after?1:0);
-      if(si<ins)ins--;
-      if(ins===si)return;
-      var m=mgrPages.splice(si,1)[0];mgrPages.splice(ins,0,m);mgrRenderUI();
+      var d=mgrDrop,src=mgrDrag;mgrHideLine();
+      if(d)mgrMoveTo(src,d.id,d.after);
     });
+    mgrTouchDrag(card,p);
     grid.appendChild(card);
   });
   mgrShowPrev(mgrSel);
+}
+function mgrMoveTo(srcId,tgtId,after){
+  var si=-1,ti=-1;
+  for(var k=0;k<mgrPages.length;k++){if(mgrPages[k].id===srcId)si=k;if(mgrPages[k].id===tgtId)ti=k;}
+  if(si<0||ti<0)return;
+  var ins=ti+(after?1:0);
+  if(si<ins)ins--;
+  if(ins===si)return;
+  var m=mgrPages.splice(si,1)[0];mgrPages.splice(ins,0,m);mgrRenderUI();
+}
+/* Déplacement au doigt : appui long (350 ms) sur une vignette, puis glisser ; le glisser-déposer HTML5 n'existe pas au toucher. */
+function mgrTouchDrag(card,p){
+  var timer=null,active=false,sx=0,sy=0,lx=0,ly=0,ghost=null,scroller=null,tgt=null;
+  var scrollMain=document.getElementById('main');
+  var stop=function(){
+    clearTimeout(timer);clearInterval(scroller);scroller=null;
+    if(ghost&&ghost.parentNode)ghost.parentNode.removeChild(ghost);ghost=null;
+    card.classList.remove('dragging');card.draggable=true;mgrHideLine();active=false;
+  };
+  card.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1||e.target.closest('button')){return;}
+    sx=lx=e.touches[0].clientX;sy=ly=e.touches[0].clientY;card.draggable=false;tgt=null;
+    timer=setTimeout(function(){
+      active=true;card.classList.add('dragging');
+      try{if(navigator.vibrate)navigator.vibrate(20);}catch(x){}
+      ghost=document.createElement('img');ghost.src=p.thumb;
+      ghost.style.cssText='position:fixed;width:80px;opacity:.85;pointer-events:none;z-index:1500;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:'+lx+'px;top:'+ly+'px;';
+      document.body.appendChild(ghost);
+      scroller=setInterval(function(){
+        var h=window.innerHeight;
+        if(ly<90)scrollMain.scrollTop-=14;else if(ly>h-90)scrollMain.scrollTop+=14;
+      },30);
+    },350);
+  },{passive:true});
+  card.addEventListener('touchmove',function(e){
+    var t=e.touches[0];lx=t.clientX;ly=t.clientY;
+    if(!active){if(Math.abs(lx-sx)>8||Math.abs(ly-sy)>8){clearTimeout(timer);card.draggable=true;}return;}
+    e.preventDefault();
+    ghost.style.left=lx+'px';ghost.style.top=ly+'px';
+    var el=document.elementFromPoint(lx,ly),c=el&&el.closest?el.closest('.pg-card'):null;
+    if(c&&c.dataset.id!==p.id){
+      var r=c.getBoundingClientRect(),after=lx>r.left+r.width/2;
+      tgt={id:c.dataset.id,after:after};mgrShowLine(c,after);
+    }else if(!c){tgt=null;mgrHideLine();}
+  },{passive:false});
+  var end=function(e){
+    var was=active,t=tgt;
+    if(was&&e.cancelable)e.preventDefault();
+    stop();
+    if(was&&t&&e.type==='touchend')mgrMoveTo(p.id,t.id,t.after);
+  };
+  card.addEventListener('touchend',end);card.addEventListener('touchcancel',end);
 }
 function mgrShowLine(card,after){
   var line=document.getElementById('mgr-line');
@@ -1688,22 +1820,128 @@ function mgrShowLine(card,after){
 }
 function mgrHideLine(){document.getElementById('mgr-line').style.display='none';mgrDrop=null;}
 function mgrPage(id){for(var i=0;i<mgrPages.length;i++)if(mgrPages[i].id===id)return {p:mgrPages[i],n:i+1};return null;}
-function mgrRenderPage(p,width,mime){
-  return mgrPjs[p.docId].getPage(p.idx+1).then(function(page){
-    var vp=page.getViewport({scale:1}),v2=page.getViewport({scale:width/vp.width});
-    var c=document.createElement('canvas');c.width=Math.round(v2.width);c.height=Math.round(v2.height);
-    var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
-    return page.render({canvasContext:ctx,viewport:v2}).promise.then(function(){return c.toDataURL(mime||'image/jpeg',.92);});
-  });
-}
 function mgrShowPrev(id){
   var img=document.getElementById('mgr-prev-img'),ph=document.getElementById('mgr-prev-ph'),cap=document.getElementById('mgr-prev-cap');
   var f=id?mgrPage(id):null,tok=++mgrPrevTok;
+  mgrShown=f?f.p.id:null;
   if(!f){img.style.display='none';ph.style.display='';cap.textContent='';return;}
   cap.textContent='Page '+f.n+' - '+f.p.name+(f.p.id===mgrSel?' (fixe)':'');
   if(f.p.big){img.src=f.p.big;img.style.display='block';ph.style.display='none';return;}
   img.src=f.p.thumb;img.style.display='block';ph.style.display='none';
-  mgrRenderPage(f.p,900).then(function(u){f.p.big=u;if(tok===mgrPrevTok){img.src=u;}}).catch(function(){});
+  mgrCanvas(f.p,900,true).then(function(c){f.p.big=c.toDataURL('image/jpeg',.9);if(tok===mgrPrevTok){img.src=f.p.big;}}).catch(function(){});
+}
+function mgrTogglePrev(){
+  mgrPrevHid=!mgrPrevHid;
+  try{localStorage.setItem('pdfm-prev',mgrPrevHid?'0':'1');}catch(e){}
+  mgrApplyPrev();
+}
+function mgrApplyPrev(){
+  document.getElementById('mgr-prev').classList.toggle('hid',mgrPrevHid);
+  document.getElementById('mgr-prev-toggle').textContent=mgrPrevHid?"Afficher l'apercu":"Masquer l'apercu";
+}
+
+/* Rotation (±90°) : adapte aussi le recadrage, exprime dans le repere de la page affichee. */
+function mgrRotate(id,deg){
+  id=id||mgrV.id;var f=id&&mgrPage(id);if(!f)return;var p=f.p;
+  p.rot=(((p.rot||0)+deg)%360+360)%360;
+  var c=p.crop;
+  if(c)p.crop=deg>0?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w};
+  p.raw=null;p.big=null;
+  mgrChanged(p).then(function(){if(mgrV.id===p.id&&document.getElementById('mgr-viewer').classList.contains('show'))mgrVLoad();});
+}
+
+/* Grand affichage : zoom, rotation, recadrage */
+var mgrV={id:null,z:1,crop:false,rect:null,drag:null,tok:0};
+function mgrOpenViewer(id){
+  id=id||mgrShown||mgrSel||(mgrPages[0]&&mgrPages[0].id);if(!id||!mgrPage(id))return;
+  mgrV.id=id;mgrV.z=1;mgrV.crop=false;mgrV.rect=null;
+  document.getElementById('mgr-viewer').classList.add('show');mgrVLoad();
+}
+function mgrCloseViewer(){document.getElementById('mgr-viewer').classList.remove('show');mgrV.crop=false;}
+function mgrVNav(d){
+  var f=mgrPage(mgrV.id);if(!f)return;var n=f.n-1+d;
+  if(n<0||n>=mgrPages.length)return;mgrV.id=mgrPages[n].id;mgrV.rect=null;mgrVLoad();
+}
+function mgrVLoad(){
+  var f=mgrPage(mgrV.id);if(!f)return;var p=f.p,img=document.getElementById('mgr-v-img'),tok=++mgrV.tok;
+  document.getElementById('mgr-v-title').textContent='Page '+f.n+'/'+mgrPages.length+' - '+p.name;
+  document.getElementById('mgr-v-crop').classList.toggle('active',mgrV.crop);
+  document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);
+  var show=function(u){img.onload=function(){mgrVSize();};img.src=u;if(img.complete)mgrVSize();};
+  if(p.raw)show(p.raw);
+  else mgrCanvas(p,1600,false).then(function(c){p.raw=c.toDataURL('image/jpeg',.9);if(tok===mgrV.tok)show(p.raw);});
+}
+function mgrVSize(){
+  var img=document.getElementById('mgr-v-img'),body=document.getElementById('mgr-v-body');
+  if(!img.naturalWidth)return;
+  var bw=body.clientWidth-24,bh=body.clientHeight-24,r=img.naturalHeight/img.naturalWidth;
+  img.style.width=Math.max(60,Math.min(bw,bh/r)*mgrV.z)+'px';
+  mgrVDraw();
+}
+function mgrVZoom(d){mgrV.z=d===0?1:Math.max(.25,Math.min(5,mgrV.z*(d>0?1.25:.8)));mgrVSize();}
+function mgrVCropToggle(){mgrV.crop=!mgrV.crop;document.getElementById('mgr-v-crop').classList.toggle('active',mgrV.crop);document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);}
+function mgrVCropClear(){
+  var f=mgrPage(mgrV.id);if(!f)return;f.p.crop=null;mgrV.rect=null;mgrChanged(f.p);mgrVDraw();
+}
+function mgrVDraw(){
+  var f=mgrPage(mgrV.id),box=document.getElementById('mgr-v-box');if(!f)return;
+  var r=mgrV.rect||f.p.crop;
+  if(!r){box.style.display='none';return;}
+  box.style.display='block';box.style.left=r.x*100+'%';box.style.top=r.y*100+'%';box.style.width=r.w*100+'%';box.style.height=r.h*100+'%';
+}
+function mgrViewerInit(){
+  var wrap=document.getElementById('mgr-v-wrap');
+  var pt=function(e){var b=wrap.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),y:Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))};};
+  var norm=function(a,b){return{x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)};};
+  wrap.addEventListener('pointerdown',function(e){
+    if(!mgrV.crop)return;
+    var f=mgrPage(mgrV.id);if(!f)return;
+    var cur=mgrV.rect||f.p.crop,q=pt(e),c=e.target&&e.target.getAttribute&&e.target.getAttribute('data-c');
+    if(c&&cur){
+      var fx=(c.indexOf('w')>=0)?cur.x+cur.w:cur.x, fy=(c.indexOf('n')>=0)?cur.y+cur.h:cur.y;
+      mgrV.drag={mode:'new',a:{x:fx,y:fy}};
+    }else if(cur&&q.x>=cur.x&&q.x<=cur.x+cur.w&&q.y>=cur.y&&q.y<=cur.y+cur.h){
+      mgrV.drag={mode:'move',dx:q.x-cur.x,dy:q.y-cur.y,w:cur.w,h:cur.h};
+    }else mgrV.drag={mode:'new',a:q};
+    mgrV.rect=cur||{x:q.x,y:q.y,w:0,h:0};
+    try{wrap.setPointerCapture(e.pointerId);}catch(x){}
+    e.preventDefault();
+  });
+  wrap.addEventListener('pointermove',function(e){
+    var d=mgrV.drag;if(!d)return;var q=pt(e);
+    if(d.mode==='new')mgrV.rect=norm(d.a,q);
+    else mgrV.rect={x:Math.max(0,Math.min(1-d.w,q.x-d.dx)),y:Math.max(0,Math.min(1-d.h,q.y-d.dy)),w:d.w,h:d.h};
+    mgrVDraw();
+  });
+  var end=function(){
+    var d=mgrV.drag;if(!d)return;mgrV.drag=null;
+    var f=mgrPage(mgrV.id),r=mgrV.rect;mgrV.rect=null;if(!f)return;
+    if(r&&r.w>0.02&&r.h>0.02)f.p.crop=r;
+    mgrVDraw();mgrChanged(f.p);
+  };
+  wrap.addEventListener('pointerup',end);wrap.addEventListener('pointercancel',end);
+  window.addEventListener('resize',function(){if(document.getElementById('mgr-viewer').classList.contains('show'))mgrVSize();});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.getElementById('mgr-viewer').classList.contains('show'))mgrCloseViewer();});
+  document.getElementById('mgr-prev-img').addEventListener('click',function(){mgrOpenViewer();});
+}
+
+/* Copie d'une page dans un PDF, avec rotation et recadrage (CropBox) */
+function mgrAddTo(fin,p,cache){
+  var lp=cache[p.docId]?Promise.resolve(cache[p.docId]):PDFLib.PDFDocument.load(p.bytes.slice(0)).then(function(d){cache[p.docId]=d;return d;});
+  return lp.then(function(src){return fin.copyPages(src,[p.idx]);}).then(function(cps){
+    var pg=cps[0],R=(((pg.getRotation().angle||0)+(p.rot||0))%360+360)%360;
+    if(p.rot)pg.setRotation(PDFLib.degrees(R));
+    var c=p.crop;
+    if(c){
+      var B=pg.getCropBox(),W=B.width,H=B.height,x,y,w,h;
+      if(R===0){x=c.x*W;y=(1-c.y-c.h)*H;w=c.w*W;h=c.h*H;}
+      else if(R===90){x=c.y*W;y=c.x*H;w=c.h*W;h=c.w*H;}
+      else if(R===180){x=(1-c.x-c.w)*W;y=c.y*H;w=c.w*W;h=c.h*H;}
+      else{x=(1-c.y-c.h)*W;y=(1-c.x-c.w)*H;w=c.h*W;h=c.w*H;}
+      pg.setCropBox(B.x+x,B.y+y,w,h);
+    }
+    fin.addPage(pg);
+  });
 }
 function mgrSave(blob,name){
   var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;
@@ -1725,15 +1963,12 @@ function mgrExtract(fmt){
     mgrPages.forEach(function(p,i){
       chain=chain.then(function(){
         var base=(cleanName(p.name,60)||'document')+'_p'+('0000'+(i+1)).slice(-w);
-        if(fmt==='jpg')return mgrRenderPage(p,1800,'image/jpeg').then(function(u){
+        if(fmt==='jpg')return mgrCanvas(p,1800,true).then(function(c){return c.toDataURL('image/jpeg',.92);}).then(function(u){
           var bin=atob(u.split(',')[1]),a=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);
           return out(base+'.jpg',new Blob([a],{type:'image/jpeg'}));
         }).then(function(){n++;});
-        var lp=cache[p.docId]?Promise.resolve(cache[p.docId]):PDFLib.PDFDocument.load(p.bytes.slice(0)).then(function(d){cache[p.docId]=d;return d;});
-        return lp.then(function(src){
-          return PDFLib.PDFDocument.create().then(function(o){
-            return o.copyPages(src,[p.idx]).then(function(cp){o.addPage(cp[0]);return o.save();});
-          });
+        return PDFLib.PDFDocument.create().then(function(o){
+          return mgrAddTo(o,p,cache).then(function(){return o.save();});
         }).then(function(bytes){return out(base+'.pdf',new Blob([bytes],{type:'application/pdf'}));}).then(function(){n++;});
       });
     });
@@ -1749,10 +1984,7 @@ function mgrExport(){
     var chain = Promise.resolve();
     mgrPages.forEach(function(p){
       chain = chain.then(function(){
-        var loadP = cache[p.docId] ? Promise.resolve(cache[p.docId]) : PDFLib.PDFDocument.load(p.bytes.slice(0)).then(function(d){cache[p.docId]=d;return d;});
-        return loadP.then(function(srcDoc){
-          return finRef.copyPages(srcDoc,[p.idx]).then(function(cps){ finRef.addPage(cps[0]); });
-        });
+        return mgrAddTo(finRef,p,cache);
       });
     });
     return chain;
@@ -1768,7 +2000,7 @@ function mgrExport(){
 }
 function mgrReset(){
   showConfirm('Vider toutes les pages ?','Cette action supprimera toutes les vignettes chargees.',function(){
-    mgrPages=[];mgrCtr=0;mgrPjs={};mgrSel=null;mgrShowPrev(null);mgrRenderUI();refreshExportBtn();
+    mgrCloseViewer();mgrPages=[];mgrCtr=0;mgrPjs={};mgrSel=null;mgrShowPrev(null);mgrRenderUI();refreshExportBtn();
     toast('Toutes les pages ont ete supprimees.','success');
   });
 }
@@ -1809,7 +2041,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.1.0';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.2';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
@@ -1838,7 +2070,7 @@ function icon(){
     (UPD.t ? '\nDernière vérification le '+fmt(new Date(UPD.t))+'.' : '');
   if(UPD.err){ txt = '⚠ '+txt; cls = 'text-warning'; tip = 'La vérification des mises à jour a échoué : '+UPD.err+'\nCliquer pour réessayer.'; }
   else if(UPD.latest && vcmp(UPD.latest, APP_VERSION)>0){ txt = '● '+txt; cls = 'text-success fw-semibold'; tip = 'Version '+UPD.latest+' disponible : cliquer pour mettre à jour.'; }
-  b.className = 'btn btn-sm btn-link text-decoration-none px-1 hide-xs '+cls; b.textContent = txt; b.title = tip;
+  b.className = 'btn btn-sm btn-link text-decoration-none px-1 '+cls; b.textContent = txt; b.title = tip;
 }
 
 function parseApp(html){
