@@ -295,7 +295,6 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       <button type="button" class="btn-close" onclick="closeSigDraw()"></button>
     </div>
     <div class="modal-body">
-      <div id="sig-nodoc" class="alert alert-info py-2 small" style="display:none">Aucun PDF n'est ouvert : vous pouvez gérer le coffre (dessiner, enregistrer, supprimer, exporter, importer), mais pas insérer de signature.</div>
       <ul class="nav nav-tabs mb-3" role="tablist">
         <li class="nav-item"><button class="nav-link active" id="sig-tab-vault" data-bs-toggle="tab" data-bs-target="#sig-pane-vault" type="button" role="tab">Coffre</button></li>
         <li class="nav-item"><button class="nav-link" id="sig-tab-draw" data-bs-toggle="tab" data-bs-target="#sig-pane-draw" type="button" role="tab">Dessiner</button></li>
@@ -314,17 +313,28 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
         <div class="tab-pane fade" id="sig-pane-draw" role="tabpanel">
           <canvas id="sig-canvas" width="800" height="400"></canvas>
           <div class="row g-2 mt-2 align-items-center">
-            <div class="col-auto d-flex align-items-center gap-2">
+            <div class="col-auto btn-group btn-group-sm" role="group" aria-label="Outil de dessin">
+              <input type="radio" class="btn-check" name="sig-tool" id="sig-tool-pen" autocomplete="off" checked onchange="setSigTool('pen')">
+              <label class="btn btn-outline-secondary" for="sig-tool-pen">Stylo</label>
+              <input type="radio" class="btn-check" name="sig-tool" id="sig-tool-eraser" autocomplete="off" onchange="setSigTool('eraser')">
+              <label class="btn btn-outline-secondary" for="sig-tool-eraser">Gomme</label>
+            </div>
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-pen-opts">
               <label class="form-label mb-0 small text-muted">Encre</label>
               <input type="color" id="sig-color" class="form-control fcc form-control-sm" value="#000080" oninput="onSigColor(this.value)">
             </div>
-            <div class="col-auto d-flex align-items-center gap-2">
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-width-opts">
               <label class="form-label mb-0 small text-muted">Epaisseur</label>
               <input type="range" class="form-range" id="sig-width" min="0.5" max="10" step="0.5" value="2.5" oninput="onSigWidth(this.value)" style="width:120px">
               <span id="sig-w-lbl" class="text-muted small" style="min-width:32px">2.5</span>
             </div>
+            <div class="col-auto d-flex align-items-center gap-2" id="sig-eraser-opts" style="display:none!important">
+              <label class="form-label mb-0 small text-muted">Taille de la gomme</label>
+              <input type="range" class="form-range" id="sig-eraser-w" min="4" max="80" step="2" value="16" oninput="onEraserWidth(this.value)" style="width:120px">
+              <span id="sig-e-lbl" class="text-muted small" style="min-width:32px">16</span>
+            </div>
             <div class="col d-flex justify-content-end gap-2">
-              <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Effacer</button>
+              <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Tout effacer</button>
               <button class="btn btn-sm btn-outline-secondary" onclick="toggleSigSave()">Vers coffre</button>
               <button class="btn btn-sm btn-primary" id="sig-use" onclick="confirmSig()">Utiliser</button>
             </div>
@@ -333,8 +343,11 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
             <p class="small text-muted mb-2">Sauvegarder dans le coffre</p>
             <div class="row g-2">
               <div class="col"><input type="text" class="form-control form-control-sm" id="sig-save-name" placeholder="Nom..."></div>
-              <div class="col"><input type="password" class="form-control form-control-sm" id="sig-save-pw" placeholder="Mot de passe (optionnel)"></div>
-              <div class="col-auto"><button class="btn btn-sm btn-primary" onclick="saveToVault()">Confirmer</button></div>
+              <div class="col"><input type="password" class="form-control form-control-sm" id="sig-save-pw" placeholder="Mot de passe (vide : non protégée)"></div>
+              <div class="col-auto d-flex gap-2">
+                <button class="btn btn-sm btn-primary" onclick="saveToVault(false)">Confirmer</button>
+                <button class="btn btn-sm btn-outline-primary" id="sig-replace" style="display:none" onclick="saveToVault(true)">Remplacer l'original</button>
+              </div>
             </div>
           </div>
         </div>
@@ -1181,12 +1194,31 @@ function updateNav(){
 }
 
 var sigCv=document.getElementById('sig-canvas'),sigCtx=sigCv.getContext('2d');
-var sigDown=false;
+var sigDown=false, sigTool='pen', sigEditId=null, unlockedSigs={};
 function initSigPad(){sigCtx.lineWidth=2.5;sigCtx.lineCap='round';sigCtx.lineJoin='round';sigCtx.strokeStyle='#000080';}
+/* stylo : trait de couleur ; gomme : trait qui rend la zone transparente (destination-out) */
+function applySigTool(){
+  if (sigTool==='eraser') {
+    sigCtx.globalCompositeOperation='destination-out'; sigCtx.strokeStyle='#000';
+    sigCtx.lineWidth=parseFloat(document.getElementById('sig-eraser-w').value);
+  } else {
+    sigCtx.globalCompositeOperation='source-over';
+    sigCtx.strokeStyle=document.getElementById('sig-color').value;
+    sigCtx.lineWidth=parseFloat(document.getElementById('sig-width').value);
+  }
+}
+function setSigTool(t){
+  sigTool=t; applySigTool();
+  document.getElementById('sig-pen-opts').style.cssText = t==='pen' ? '' : 'display:none!important';
+  document.getElementById('sig-width-opts').style.cssText = t==='pen' ? '' : 'display:none!important';
+  document.getElementById('sig-eraser-opts').style.cssText = t==='eraser' ? '' : 'display:none!important';
+  sigCv.style.cursor = t==='eraser' ? 'cell' : 'crosshair';
+}
+function onEraserWidth(v){document.getElementById('sig-e-lbl').textContent=v;if(sigTool==='eraser')sigCtx.lineWidth=parseFloat(v);}
 function clearSig(){sigCtx.clearRect(0,0,sigCv.width,sigCv.height);}
 function getPos(e){var r=sigCv.getBoundingClientRect(),s=e.touches?e.touches[0]:e;return{x:(s.clientX-r.left)*(sigCv.width/r.width),y:(s.clientY-r.top)*(sigCv.height/r.height)};}
-function onSigColor(v){sigCtx.strokeStyle=v;}
-function onSigWidth(v){sigCtx.lineWidth=parseFloat(v);document.getElementById('sig-w-lbl').textContent=parseFloat(v).toFixed(1);}
+function onSigColor(v){if(sigTool==='pen')sigCtx.strokeStyle=v;}
+function onSigWidth(v){if(sigTool==='pen')sigCtx.lineWidth=parseFloat(v);document.getElementById('sig-w-lbl').textContent=parseFloat(v).toFixed(1);}
 sigCv.addEventListener('mousedown', function(e){sigDown=true;sigCtx.beginPath();var p=getPos(e);sigCtx.moveTo(p.x,p.y);});
 sigCv.addEventListener('mousemove', function(e){if(!sigDown)return;var p=getPos(e);sigCtx.lineTo(p.x,p.y);sigCtx.stroke();});
 sigCv.addEventListener('mouseup',    function(){sigDown=false;});
@@ -1197,8 +1229,9 @@ sigCv.addEventListener('touchend',   function(){sigDown=false;});
 
 function openSigDraw(){
   clearSig();document.getElementById('sig-save-sec').style.display='none';
+  sigEditId=null;document.getElementById('sig-replace').style.display='none';
+  document.getElementById('sig-tool-pen').checked=true;setSigTool('pen');
   renderVaultGrid();
-  document.getElementById('sig-nodoc').style.display = modDoc ? 'none' : '';
   document.getElementById('sig-use').disabled = !modDoc;
   var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
   document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
@@ -1219,7 +1252,7 @@ function confirmSig(){
   applyMode();toast('Cliquez sur le document pour placer la signature');
 }
 
-var VKEY='pdftools_vault_v2'; var vaultEntries=[],pendingUnlockId=null;
+var VKEY='pdftools_vault_v2'; var vaultEntries=[],pendingUnlockId=null,pendingUnlockAction='reveal';
 function b64e(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s);}
 function b64d(s){var bin=atob(s);var u8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);return u8;}
 function pbkdf2Key(pw,salt){
@@ -1244,65 +1277,95 @@ function decryptStr(enc,pw){
 }
 function loadVaultFromStorage(){try{var r=localStorage.getItem(VKEY);if(r)vaultEntries=JSON.parse(r);}catch(e){}}
 function saveVaultToStorage(){try{localStorage.setItem(VKEY,JSON.stringify(vaultEntries));}catch(e){}}
-function saveToVault(){
+function saveToVault(replace){
   var name=document.getElementById('sig-save-name').value.trim()||'Signature';
   var pw=document.getElementById('sig-save-pw').value,raw=sigCv.toDataURL('image/png');
+  var id = replace && sigEditId!=null ? sigEditId : Date.now();
   var p = pw ? encryptStr(raw,pw).then(function(enc){
-    var entry={id:Date.now(),name:name,locked:true};
+    var entry={id:id,name:name,locked:true};
     for (var k in enc) entry[k]=enc[k];
     return entry;
-  }) : Promise.resolve({id:Date.now(),name:name,locked:false,dataUrl:raw});
+  }) : Promise.resolve({id:id,name:name,locked:false,dataUrl:raw});
   p.then(function(entry){
-    vaultEntries.push(entry);saveVaultToStorage();renderVaultGrid();
+    var idx=-1; if (replace) for (var i=0;i<vaultEntries.length;i++) if (vaultEntries[i].id===id) idx=i;
+    if (idx>=0) vaultEntries[idx]=entry; else vaultEntries.push(entry);
+    delete unlockedSigs[entry.id];                                            /* une signature protégée est de nouveau verrouillée après l'enregistrement */
+    saveVaultToStorage();renderVaultGrid();
     document.getElementById('sig-save-sec').style.display='none';
     document.getElementById('sig-save-name').value='';document.getElementById('sig-save-pw').value='';
-    toast('"'+name+'" sauvegardee dans le coffre');
+    sigEditId=null;document.getElementById('sig-replace').style.display='none';
+    toast('"'+name+'" '+(idx>=0?'remplacee':'sauvegardee')+' dans le coffre');
   });
 }
 function renderVaultGrid(){
   var g=document.getElementById('vault-grid');g.innerHTML='';
   if(!vaultEntries.length){g.innerHTML='<p class="text-muted text-center py-4 small">Aucune signature sauvegardee.</p>';return;}
   vaultEntries.forEach(function(entry){
+    var shown = entry.locked ? unlockedSigs[entry.id] : entry.dataUrl;      /* protégée : visible seulement une fois déverrouillée */
     var card=document.createElement('div');card.className='card v-card position-relative';card.onclick=function(){handleVaultLoad(entry.id);};if(!modDoc)card.style.cursor='default';
     var body=document.createElement('div');body.className='card-body p-2 text-center';
-    if(entry.locked){var lk=document.createElement('div');lk.className='v-lock';lk.textContent='Lock';body.appendChild(lk);}
-    else{var img=document.createElement('img');img.src=entry.dataUrl;img.className='v-thumb';body.appendChild(img);}
-    var nm=document.createElement('p');nm.className='small mb-0 mt-1 text-truncate';nm.title=entry.name;nm.textContent=entry.name;body.appendChild(nm);
+    if(shown){var img=document.createElement('img');img.src=shown;img.className='v-thumb';body.appendChild(img);}
+    else{var lk=document.createElement('div');lk.className='v-lock';lk.textContent='Lock';body.appendChild(lk);}
+    var nm=document.createElement('p');nm.className='small mb-0 mt-1 text-truncate';nm.title=entry.name;nm.textContent=entry.name+(entry.locked&&shown?' (deverrouillee)':'');body.appendChild(nm);
+    var ed=document.createElement('button');ed.className='btn btn-link btn-sm p-0 small';ed.textContent='Modifier';
+    ed.onclick=function(e){e.stopPropagation();editVaultEntry(entry.id);};body.appendChild(ed);
     var del=document.createElement('button');del.className='btn btn-link btn-sm text-danger p-0 position-absolute top-0 end-0 lh-1 pe-1 pt-1';
     del.textContent='X';del.onclick=function(e){e.stopPropagation();deleteVaultEntry(entry.id);};body.appendChild(del);
     card.appendChild(body);g.appendChild(card);
   });
 }
+function findVaultEntry(id){ for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===id) return vaultEntries[i]; return null; }
+function askUnlock(e,action){
+  pendingUnlockId=e.id;pendingUnlockAction=action;document.getElementById('unlock-lbl').textContent='Signature : "'+e.name+'"';
+  document.getElementById('unlock-pw').value='';document.getElementById('unlock-err').style.display='none';
+  bsUnlock.show();
+}
+/* clic sur une signature : l'insérer dans le document ; protégée et pas encore déverrouillée : demander le mot de passe */
 function handleVaultLoad(id){
-  var e=null; for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===id) e=vaultEntries[i];
-  if(!e)return;
+  var e=findVaultEntry(id); if(!e)return;
+  if(e.locked && !unlockedSigs[id]){ askUnlock(e,'reveal'); return; }
   if(!modDoc){toast('Ouvrez d\'abord un PDF pour insérer une signature','warning');return;}
-  if(!e.locked){
-    pendingSig=e.dataUrl;bsSig.hide();activeTool='signature';
-    document.getElementById('btn-t-sig').classList.add('active');
-    document.getElementById('btn-t-sel').classList.remove('active');
-    updatePropBar('signature');
-    applyMode();toast('Cliquez sur le document pour placer la signature');
-  }else{
-    pendingUnlockId=id;document.getElementById('unlock-lbl').textContent='Signature : "'+e.name+'"';
-    document.getElementById('unlock-pw').value='';document.getElementById('unlock-err').style.display='none';
-    bsUnlock.show();
-  }
+  pendingSig = e.locked ? unlockedSigs[id] : e.dataUrl;
+  bsSig.hide();activeTool='signature';
+  document.getElementById('btn-t-sig').classList.add('active');
+  document.getElementById('btn-t-sel').classList.remove('active');
+  updatePropBar('signature');
+  applyMode();toast('Cliquez sur le document pour placer la signature');
+}
+/* « Modifier » : la signature est chargée dans la zone de dessin (stylo et gomme) ; la sauvegarde peut remplacer l'originale */
+function editVaultEntry(id){
+  var e=findVaultEntry(id); if(!e)return;
+  if(e.locked && !unlockedSigs[id]){ askUnlock(e,'edit'); return; }
+  var url = e.locked ? unlockedSigs[id] : e.dataUrl, img = new Image();
+  img.onload=function(){
+    clearSig();
+    var k=Math.min(sigCv.width/img.width, sigCv.height/img.height, 1), w=img.width*k, h=img.height*k;
+    sigCtx.save(); sigCtx.globalCompositeOperation='source-over'; sigCtx.drawImage(img,(sigCv.width-w)/2,(sigCv.height-h)/2,w,h); sigCtx.restore();
+    sigEditId=id;
+    document.getElementById('sig-save-name').value=e.name;
+    document.getElementById('sig-save-pw').value='';
+    document.getElementById('sig-replace').style.display='';
+    document.getElementById('sig-tool-pen').checked=true; setSigTool('pen');
+    new bootstrap.Tab(document.getElementById('sig-tab-draw')).show();
+    toast('Signature chargee : modifiez-la, puis "Vers coffre" pour la remplacer ou l\'enregistrer en copie');
+  };
+  img.src=url;
 }
 function unlockEntry(){
   var pw=document.getElementById('unlock-pw').value;if(!pw)return;
-  var e=null; for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===pendingUnlockId) e=vaultEntries[i];
-  if(!e)return;
+  var e=findVaultEntry(pendingUnlockId); if(!e)return;
   decryptStr(e,pw).then(function(dataUrl){
-    bsUnlock.hide();pendingSig=dataUrl;bsSig.hide();
-    activeTool='signature';
-    document.getElementById('btn-t-sig').classList.add('active');
-    document.getElementById('btn-t-sel').classList.remove('active');
-    updatePropBar('signature');
-    applyMode();toast('Cliquez sur le document pour placer la signature');
+    unlockedSigs[e.id]=dataUrl; bsUnlock.hide(); renderVaultGrid();
+    if(pendingUnlockAction==='edit') editVaultEntry(e.id);
   }).catch(function(){ document.getElementById('unlock-err').style.display='block'; });
 }
-function deleteVaultEntry(id){vaultEntries=vaultEntries.filter(function(e){return e.id!==id;});saveVaultToStorage();renderVaultGrid();}
+function deleteVaultEntry(id){
+  var e=findVaultEntry(id); if(!e)return;
+  showConfirm('Supprimer la signature ?','"'+e.name+'" sera supprimee definitivement du coffre. Cette action est irreversible.',function(){
+    vaultEntries=vaultEntries.filter(function(x){return x.id!==id;});delete unlockedSigs[id];saveVaultToStorage();renderVaultGrid();
+    toast('"'+e.name+'" supprimee du coffre');
+  });
+}
 function exportVaultJSON(){
   if(!vaultEntries.length){toast('Coffre vide','warning');return;}
   var url=URL.createObjectURL(new Blob([JSON.stringify({entries:vaultEntries},null,2)],{type:'application/json'}));
@@ -1645,7 +1708,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.5';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.0.6';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
