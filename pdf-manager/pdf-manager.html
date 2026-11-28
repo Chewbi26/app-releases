@@ -80,7 +80,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   padding:2px 5px;line-height:1.2;white-space:nowrap;cursor:text;z-index:200;min-width:24px;
   user-select:text;touch-action:auto;pointer-events:all;}
 
-#sig-canvas{width:100%;height:170px;background:#fff;border-radius:6px;cursor:crosshair;touch-action:none;display:block;}
+#sig-canvas{width:100%;height:auto;aspect-ratio:2/1;background:#fff;border-radius:6px;cursor:crosshair;touch-action:none;display:block;}
 
 .vault-grid-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.6rem;max-height:300px;overflow-y:auto;}
 .v-thumb{width:100%;height:64px;object-fit:contain;background:#fff;border-radius:4px;display:block;}
@@ -285,7 +285,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 </div>
 
 <div class="modal fade" id="sigModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-  <div class="modal-dialog modal-xl"><div class="modal-content">
+  <div class="modal-dialog modal-lg"><div class="modal-content">
     <div class="modal-header py-2">
       <h6 class="modal-title">Signatures</h6>
       <button type="button" class="btn-close" onclick="closeSigDraw()"></button>
@@ -307,7 +307,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
           </div>
         </div>
         <div class="tab-pane fade" id="sig-pane-draw" role="tabpanel">
-          <canvas id="sig-canvas" width="800" height="170"></canvas>
+          <canvas id="sig-canvas" width="800" height="400"></canvas>
           <div class="row g-2 mt-2 align-items-center">
             <div class="col-auto d-flex align-items-center gap-2">
               <label class="form-label mb-0 small text-muted">Encre</label>
@@ -404,6 +404,7 @@ document.addEventListener('DOMContentLoaded', function() {
   bsExport = new bootstrap.Modal(document.getElementById('exportModal'));
   bsConfirm= new bootstrap.Modal(document.getElementById('confirmModal'),{backdrop:'static'});
   initSigPad();
+  refreshToolbarState();
   loadVaultFromStorage();
   applyTransparentUI('txt-bg-color','txt-bg-tr', true);
   applyTransparentUI('shp-fill','shp-fill-tr', true);
@@ -444,7 +445,13 @@ function exportName(mode) {
   return names[0].replace(/_merge$/i,'') + '_merge.pdf';
 }
 function doExport() { if (currentMode === 'editor') edExport(); else mgrExport(); }
+/* outils de la barre grisés tant qu'aucun PDF n'est chargé dans l'éditeur */
+function refreshToolbarState() {
+  var els = document.querySelectorAll('#toolbar-area button, #toolbar-area input, #toolbar-area select');
+  for (var i=0;i<els.length;i++) els[i].disabled = !modDoc;
+}
 function refreshExportBtn() {
+  refreshToolbarState();
   document.getElementById('btn-export').disabled =
     currentMode === 'editor' ? !modBytes : mgrPages.length === 0;
 }
@@ -882,6 +889,24 @@ function applyMode() {
   else                                                L.classList.add('m-sel');
 }
 
+function trimSig(dataUrl) {
+  return new Promise(function(res){
+    var img=new Image();
+    img.onload=function(){
+      var cv=document.createElement('canvas'); cv.width=img.width; cv.height=img.height;
+      var cx=cv.getContext('2d'); cx.drawImage(img,0,0);
+      var d=cx.getImageData(0,0,cv.width,cv.height).data, W=cv.width, H=cv.height, x0=W, y0=H, x1=-1, y1=-1;
+      for (var y=0;y<H;y++) for (var x=0;x<W;x++) if (d[(y*W+x)*4+3]>8) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+      if (x1<0) { res({url:dataUrl,w:W,h:H}); return; }                               /* rien de tracé : image telle quelle */
+      var m=4; x0=Math.max(0,x0-m); y0=Math.max(0,y0-m); x1=Math.min(W-1,x1+m); y1=Math.min(H-1,y1+m);
+      var o=document.createElement('canvas'); o.width=x1-x0+1; o.height=y1-y0+1;
+      o.getContext('2d').drawImage(cv,x0,y0,o.width,o.height,0,0,o.width,o.height);
+      res({url:o.toDataURL('image/png'),w:o.width,h:o.height});
+    };
+    img.onerror=function(){ res({url:dataUrl,w:180,h:60}); };
+    img.src=dataUrl;
+  });
+}
 function layerPlace(cx, cy, tgt) {
   if (justCommitted) { justCommitted=false; return; }
   if (activeEditor)  { commitEditor(false); return; }
@@ -892,8 +917,14 @@ function layerPlace(cx, cy, tgt) {
   if (activeTool==='text') {
     showInlineEditor(x, y, null);
   } else if (activeTool==='signature'&&pendingSig) {
-    addAnn({type:'signature',x:x,y:y,dataUrl:pendingSig,origUrl:pendingSig,w:180,h:60});
-    pendingSig=null; setTool('select');
+    var sd=pendingSig; pendingSig=null;
+    /* marges transparentes retirées, proportions de la signature conservées (largeur 180, hauteur 120 au plus) */
+    trimSig(sd).then(function(t){
+      var w=180, h=Math.round(w*t.h/t.w);
+      if (h>120) { h=120; w=Math.round(h*t.w/t.h); }
+      addAnn({type:'signature',x:x,y:y,dataUrl:t.url,origUrl:t.url,w:w,h:h});
+      setTool('select');
+    });
   } else if (activeTool==='image'&&pendingImg) {
     addAnn({type:'image',x:x,y:y,dataUrl:pendingImg.dataUrl,w:pendingImg.w,h:pendingImg.h});
     pendingImg=null; setTool('select');
@@ -1605,7 +1636,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.3';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.0.4';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';

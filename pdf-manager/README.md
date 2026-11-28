@@ -2,7 +2,7 @@
 
 Application web autonome (un seul fichier HTML) d'édition, d'annotation, de signature et d'assemblage de fichiers PDF. Les PDF sont traités dans le navigateur ; rien n'est envoyé sur un serveur.
 
-**Dernière version : 1.0.3**
+**Dernière version : 1.0.4**
 
 - Télécharger : [pdf-manager.html](pdf-manager.html) (bouton « Download raw file »)
 - Versions précédentes : dossier [versions](versions)
