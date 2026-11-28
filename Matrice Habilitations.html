@@ -1299,7 +1299,7 @@ body.lecture [data-da="st"]{pointer-events:none}
    ========================================================================== */
 (function(){
 "use strict";
-const APP_VERSION = '1.4.9';             /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.4.10';             /* version de l'application : CHANGELOG.md */
 const FORMAT = 'matrice-habilitations';
 /* Structure des données et migrations. La mise à jour de l'application (section 17 bis) lit ce bloc dans la
    NOUVELLE version pour mettre à niveau les fichiers de données : il doit rester autonome (aucune référence
@@ -8372,7 +8372,7 @@ window.addEventListener('beforeunload',e=>{
    Les copies « avant-maj » ne sont jamais supprimées par le ménage des sauvegardes.
    Sans dossier relié, la nouvelle version est seulement téléchargée.
    ========================================================================== */
-const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/MatriceHabilitations-Latest/main/Matrice%20Habilitations.html';
+const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/matrice-habilitations/Matrice%20Habilitations.html';
 const APP_NAME = 'Matrice Habilitations.html';
 const vcmp = (a,b)=>{ const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for(let i=0;i<3;i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)<(y[i]||0) ? -1 : 1; } return 0; };
