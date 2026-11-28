@@ -21,6 +21,10 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 .brand-rest{font-weight:600;font-size:.95rem;}
 @media(max-width:430px){.brand-rest,.hide-xs{display:none!important;}}
 
+/* boutons actifs bien lisibles (le gris par défaut de « outline-secondary » ressemblait à un bouton grisé) ; boutons désactivés nettement atténués */
+#app-nav .btn-outline-secondary:not(:disabled):not(.active),#toolbar-area .btn-outline-secondary:not(:disabled):not(.active){color:var(--bs-body-color);border-color:var(--bs-secondary-color);}
+#app-nav .btn-outline-secondary:not(:disabled):not(.active):hover,#toolbar-area .btn-outline-secondary:not(:disabled):not(.active):hover{color:var(--bs-body-bg);}
+#app-nav .btn:disabled,#toolbar-area .btn:disabled,#toolbar-area input:disabled,#toolbar-area select:disabled{opacity:.3;}
 #toolbar-area{border-bottom:1px solid var(--bs-border-color);background:var(--bs-secondary-bg);}
 .tab-toolbar{display:flex;align-items:center;gap:.35rem;padding:.4rem .65rem;
   overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap;}
@@ -291,6 +295,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
       <button type="button" class="btn-close" onclick="closeSigDraw()"></button>
     </div>
     <div class="modal-body">
+      <div id="sig-nodoc" class="alert alert-info py-2 small" style="display:none">Aucun PDF n'est ouvert : vous pouvez gérer le coffre (dessiner, enregistrer, supprimer, exporter, importer), mais pas insérer de signature.</div>
       <ul class="nav nav-tabs mb-3" role="tablist">
         <li class="nav-item"><button class="nav-link active" id="sig-tab-vault" data-bs-toggle="tab" data-bs-target="#sig-pane-vault" type="button" role="tab">Coffre</button></li>
         <li class="nav-item"><button class="nav-link" id="sig-tab-draw" data-bs-toggle="tab" data-bs-target="#sig-pane-draw" type="button" role="tab">Dessiner</button></li>
@@ -321,7 +326,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
             <div class="col d-flex justify-content-end gap-2">
               <button class="btn btn-sm btn-outline-secondary" onclick="clearSig()">Effacer</button>
               <button class="btn btn-sm btn-outline-secondary" onclick="toggleSigSave()">Vers coffre</button>
-              <button class="btn btn-sm btn-primary" onclick="confirmSig()">Utiliser</button>
+              <button class="btn btn-sm btn-primary" id="sig-use" onclick="confirmSig()">Utiliser</button>
             </div>
           </div>
           <div id="sig-save-sec" class="border-top mt-3 pt-3" style="display:none">
@@ -448,7 +453,7 @@ function doExport() { if (currentMode === 'editor') edExport(); else mgrExport()
 /* outils de la barre grisés tant qu'aucun PDF n'est chargé dans l'éditeur */
 function refreshToolbarState() {
   var els = document.querySelectorAll('#toolbar-area button, #toolbar-area input, #toolbar-area select');
-  for (var i=0;i<els.length;i++) els[i].disabled = !modDoc;
+  for (var i=0;i<els.length;i++) els[i].disabled = !modDoc && els[i].id!=='btn-t-sig';   /* « Signatures » reste actif : gestion du coffre */
 }
 function refreshExportBtn() {
   refreshToolbarState();
@@ -1193,6 +1198,8 @@ sigCv.addEventListener('touchend',   function(){sigDown=false;});
 function openSigDraw(){
   clearSig();document.getElementById('sig-save-sec').style.display='none';
   renderVaultGrid();
+  document.getElementById('sig-nodoc').style.display = modDoc ? 'none' : '';
+  document.getElementById('sig-use').disabled = !modDoc;
   var ok=false;try{localStorage.setItem('_t','1');localStorage.removeItem('_t');ok=true;}catch(e){}
   document.getElementById('vault-hint-txt').textContent=ok?'Persistance locale active':'Session uniquement - Export/Import JSON';
   new bootstrap.Tab(document.getElementById(vaultEntries.length?'sig-tab-vault':'sig-tab-draw')).show();
@@ -1201,6 +1208,7 @@ function openSigDraw(){
 function closeSigDraw(){bsSig.hide();setTool('select');}
 function toggleSigSave(){var s=document.getElementById('sig-save-sec');s.style.display=s.style.display==='none'?'block':'none';}
 function confirmSig(){
+  if(!modDoc){toast('Ouvrez d\'abord un PDF pour insérer une signature','warning');return;}
   pendingSig=sigCv.toDataURL('image/png');bsSig.hide();
   activeTool='signature';
   ['btn-t-sel','btn-t-txt','btn-t-rect','btn-t-ell','btn-t-img'].forEach(function(id){
@@ -1255,7 +1263,7 @@ function renderVaultGrid(){
   var g=document.getElementById('vault-grid');g.innerHTML='';
   if(!vaultEntries.length){g.innerHTML='<p class="text-muted text-center py-4 small">Aucune signature sauvegardee.</p>';return;}
   vaultEntries.forEach(function(entry){
-    var card=document.createElement('div');card.className='card v-card position-relative';card.onclick=function(){handleVaultLoad(entry.id);};
+    var card=document.createElement('div');card.className='card v-card position-relative';card.onclick=function(){handleVaultLoad(entry.id);};if(!modDoc)card.style.cursor='default';
     var body=document.createElement('div');body.className='card-body p-2 text-center';
     if(entry.locked){var lk=document.createElement('div');lk.className='v-lock';lk.textContent='Lock';body.appendChild(lk);}
     else{var img=document.createElement('img');img.src=entry.dataUrl;img.className='v-thumb';body.appendChild(img);}
@@ -1268,6 +1276,7 @@ function renderVaultGrid(){
 function handleVaultLoad(id){
   var e=null; for(var i=0;i<vaultEntries.length;i++) if(vaultEntries[i].id===id) e=vaultEntries[i];
   if(!e)return;
+  if(!modDoc){toast('Ouvrez d\'abord un PDF pour insérer une signature','warning');return;}
   if(!e.locked){
     pendingSig=e.dataUrl;bsSig.hide();activeTool='signature';
     document.getElementById('btn-t-sig').classList.add('active');
@@ -1636,7 +1645,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.4';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.0.5';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
