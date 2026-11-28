@@ -424,13 +424,32 @@ function switchMode(m) {
   document.getElementById('nav-manager').style.display  = m === 'manager' ? 'flex' : 'none';
   refreshExportBtn();
 }
+/* Nom du PDF exporté.
+   Éditeur : « <nom du document importé>_annote.pdf ».
+   Arrange : un seul document source : « <nom>_arrange.pdf » ; plusieurs : « <A>_merge.pdf », A étant le premier
+   document dans l'ordre des pages du résultat.
+   Caractères interdits des noms de fichiers retirés, longueur limitée. */
+function cleanName(n, max) {
+  n = String(n||'').replace(/\.pdf$/i,'').replace(/[\\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+  return n.length>max ? n.slice(0,max).trim() : n;
+}
+function exportName(mode) {
+  if (mode==='editor') {
+    var b = cleanName(modName, 100).replace(/_annote$/i,'');
+    return (b||'document') + '_annote.pdf';
+  }
+  var names = [];
+  mgrPages.forEach(function(p){ var n = cleanName(p.name, 60); if (n && names.indexOf(n)<0) names.push(n); });
+  if (names.length<=1) return (names[0]||'document').replace(/_arrange$/i,'') + '_arrange.pdf';
+  return names[0].replace(/_merge$/i,'') + '_merge.pdf';
+}
 function doExport() { if (currentMode === 'editor') edExport(); else mgrExport(); }
 function refreshExportBtn() {
   document.getElementById('btn-export').disabled =
     currentMode === 'editor' ? !modBytes : mgrPages.length === 0;
 }
 
-var modDoc = null, modBytes = null, modPage = 1, modTotal = 0;
+var modDoc = null, modBytes = null, modPage = 1, modTotal = 0, modName = '';
 var anns = {}, vps = {}, activeTool = 'select', pendingSig = null, pendingImg = null, selId = null, uid = 0;
 var activeEditor = null, edClickListener = null, justCommitted = false;
 var measureCv = null;
@@ -471,6 +490,7 @@ document.getElementById('ed-dz').addEventListener('dragleave', function(e){ e.cu
 document.getElementById('ed-fi').addEventListener('change', function(e){ if (e.target.files[0]) loadPDF(e.target.files[0]); });
 
 function loadPDF(file) {
+  modName = file.name;
   file.arrayBuffer().then(function(buf) {
     modBytes = new Uint8Array(buf.slice(0));
     return pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
@@ -1317,8 +1337,9 @@ function edExport(){
     return docRef.save();
   }).then(function(out){
     var blob=new Blob([out],{type:'application/pdf'}),url=URL.createObjectURL(blob);
-    document.getElementById('export-dl').href=url;bsExport.show();
-    var a=document.createElement('a');a.href=url;a.download='document_annote.pdf';
+    var fname = exportName('editor');
+    document.getElementById('export-dl').href=url;document.getElementById('export-dl').download=fname;bsExport.show();
+    var a=document.createElement('a');a.href=url;a.download=fname;
     document.body.appendChild(a);a.click();document.body.removeChild(a);
     setTimeout(function(){URL.revokeObjectURL(url);},120000);
   }).catch(function(e){ toast('Erreur export : '+e.message,'danger'); console.error(e); });
@@ -1535,7 +1556,7 @@ function mgrExport(){
     return finRef.save();
   }).then(function(b){
     var url=URL.createObjectURL(new Blob([b],{type:'application/pdf'}));
-    var a=document.createElement('a');a.href=url;a.download='document_final.pdf';
+    var a=document.createElement('a');a.href=url;a.download=exportName('arrange');
     document.body.appendChild(a);a.click();document.body.removeChild(a);
     setTimeout(function(){URL.revokeObjectURL(url);},4000);
     toast('PDF exporte avec succes !','success');
@@ -1584,7 +1605,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.0.2';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.0.3';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
