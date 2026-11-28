@@ -112,7 +112,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 #mgr-prev-rs{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:2;touch-action:none;}
 #mgr-prev-rs:hover,#mgr-prev-rs.on{background:rgba(13,110,253,.35);}
 #mgr-body.has-prev{padding-right:calc(var(--prev-w,360px) + 20px);}
-#mgr-prev-box{background:#fff;border-radius:4px;display:flex;align-items:center;justify-content:center;flex:1;min-height:0;overflow:hidden;}
+#mgr-prev-box{background:transparent;border-radius:4px;display:flex;align-items:center;justify-content:center;flex:1;min-height:0;overflow:hidden;}
 #mgr-prev-img{width:100%;height:100%;object-fit:contain;display:none;}
 #mgr-prev-cap{font-size:.78rem;color:var(--bs-secondary-color);margin-top:6px;text-align:center;word-break:break-all;}
 #mgr-prev.hid{display:none!important;}
@@ -128,11 +128,9 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
   cursor:pointer;font-size:13px;flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:0;}
 @media (max-width:900px){
   #mgr-main{flex-direction:column;gap:12px;}
-  #mgr-prev{width:100%;position:static;order:-1;border:1px solid var(--bs-border-color);border-radius:10px;padding:10px;display:block;}
+  #mgr-prev,#mgr-prev-toggle{display:none!important;}
   #mgr-prev-rs{display:none;}
   #mgr-body.has-prev{padding-right:10px;}
-  #mgr-prev-box{min-height:120px;}
-  #mgr-prev-img{width:auto;height:auto;max-width:100%;max-height:38vh;}
   #mgr-body{padding:12px 10px 20px;}
   .pg-card{width:calc(50% - 7px);}
 }
@@ -207,10 +205,15 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
   <div id="nav-editor" class="align-items-center gap-1 flex-shrink-0" style="display:flex">
     <input type="file" id="ed-fi" accept=".pdf" style="display:none">
+    <button class="btn btn-sm btn-outline-secondary" onclick="document.getElementById('ed-fi').click()" title="Ouvrir un PDF (importer un document)" aria-label="Importer un PDF"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg></button>
     <div class="tb-sep"></div>
     <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="modChangePage(-1)" disabled>&lsaquo;</button>
     <span id="page-info" class="text-muted small" style="min-width:38px;text-align:center;white-space:nowrap">-</span>
     <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="modChangePage(1)"  disabled>&rsaquo;</button>
+    <div class="tb-sep"></div>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-zout" onclick="modZoomBy(.8)" title="Dezoomer" disabled>&minus;</button>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-zfit" onclick="modZoomFit()" title="Ajuster la page a la fenetre" style="min-width:3.2rem" disabled>100%</button>
+    <button class="btn btn-sm btn-outline-secondary" id="btn-zin" onclick="modZoomBy(1.25)" title="Zoomer" disabled>+</button>
   </div>
 
   <div id="nav-manager" class="align-items-center gap-1 flex-shrink-0" style="display:none">
@@ -219,13 +222,11 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
   <div class="nav-spacer"></div>
   <div class="tb-sep"></div>
-  <button class="btn btn-sm btn-outline-success" id="btn-export" onclick="doExport()" disabled>
-    Exporter
-  </button>
+  <button class="btn btn-sm btn-outline-success" id="btn-export" onclick="doExport()" disabled title="Exporter" aria-label="Exporter"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
   <div class="btn-group btn-group-sm" id="export-mgr" style="display:none">
-    <button type="button" class="btn btn-outline-success dropdown-toggle" id="btn-export-mgr" data-bs-toggle="dropdown" disabled>Exporter</button>
+    <button type="button" class="btn btn-outline-success dropdown-toggle" id="btn-export-mgr" data-bs-toggle="dropdown" disabled title="Exporter" aria-label="Exporter"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></button>
     <ul class="dropdown-menu dropdown-menu-end">
-      <li><a class="dropdown-item" href="#" onclick="mgrExport();return false">PDF assemble (un seul fichier)</a></li>
+      <li><a class="dropdown-item" href="#" onclick="mgrExport();return false">PDF complet</a></li>
       <li><hr class="dropdown-divider"></li>
       <li><a class="dropdown-item" href="#" onclick="mgrExtract('pdf');return false">Un PDF par page</a></li>
       <li><a class="dropdown-item" href="#" onclick="mgrExtract('jpg');return false">Un JPG par page</a></li>
@@ -299,7 +300,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
     <div id="pb-shape" class="pb-group">
       <label class="pb-lbl">Trait</label>
-      <input type="color" id="shp-stroke" class="form-control fcc form-control-sm" value="#0d6efd" oninput="onShapeStroke(this.value)">
+      <input type="color" id="shp-stroke" class="form-control fcc form-control-sm" value="#000000" oninput="onShapeStroke(this.value)">
       <input type="number" id="shp-stroke-w" class="form-control form-control-sm" min="0" max="40" step="0.5"
              value="2" oninput="onShapeStrokeW(this.value)" style="width:54px" title="Epaisseur (pt)">
 
@@ -307,7 +308,7 @@ body{display:flex;flex-direction:column;font-family:'Segoe UI',system-ui,sans-se
 
       <span class="pb-lbl">Fond</span>
       <div class="color-tr-field">
-        <input type="color" id="shp-fill" class="form-control fcc form-control-sm" value="#0d6efd" oninput="onShapeFill(this.value)">
+        <input type="color" id="shp-fill" class="form-control fcc form-control-sm" value="#000000" oninput="onShapeFill(this.value)">
         <div class="tr-swatch" id="shp-fill-tr"></div>
       </div>
       <div class="pb-chk">
@@ -576,6 +577,7 @@ function refreshExportBtn() {
   document.getElementById('btn-export-mgr').disabled = mgrPages.length === 0;
 }
 
+var modZoom = 1;
 var modDoc = null, modBytes = null, modPage = 1, modTotal = 0, modName = '';
 var anns = {}, vps = {}, activeTool = 'select', pendingSig = null, pendingImg = null, selId = null, uid = 0;
 var activeEditor = null, edClickListener = null, justCommitted = false;
@@ -623,7 +625,7 @@ function loadPDF(file) {
     return pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)) }).promise;
   }).then(function(doc) {
     modDoc = doc;
-    modTotal = modDoc.numPages; modPage=1; anns={}; vps={}; selId=null;
+    modTotal = modDoc.numPages; modPage=1; anns={}; vps={}; selId=null; modZoom=1; updateZoomUI();
     document.getElementById('ed-empty').style.display = 'none';
     document.getElementById('pdf-wrap').style.display = 'inline-block';
     document.getElementById('btn-prev').disabled = false;
@@ -639,8 +641,11 @@ function renderPage(n) {
   return modDoc.getPage(n).then(function(page) {
     var dpr  = window.devicePixelRatio || 1;
     var bvp  = page.getViewport({scale:1});
-    var aw   = document.getElementById('main').clientWidth - 48;
-    var ds   = Math.min(1.5, aw>100 ? aw/bvp.width : 1.5);
+    var mn   = document.getElementById('main');
+    var aw   = mn.clientWidth - 48, ah = mn.clientHeight - 48;
+    /* « 100 % » = page entière visible dans la fenêtre ; le zoom (modZoom) s'applique à cet ajustement */
+    var fit  = Math.min(aw>100 ? aw/bvp.width : 1.5, ah>100 ? ah/bvp.height : 1.5, 2.5);
+    var ds   = fit * modZoom;
     var vp   = page.getViewport({scale: ds*dpr});
     var cv   = document.getElementById('pdf-canvas');
     cv.width=vp.width; cv.height=vp.height;
@@ -1283,6 +1288,24 @@ function resizeTxt(e,a,el){
   document.addEventListener(it?'touchend':'mouseup',up);
 }
 
+function updateZoomUI(){
+  var f=document.getElementById('btn-zfit');if(!f)return;
+  f.textContent=Math.round(modZoom*100)+'%';
+  ['btn-zout','btn-zfit','btn-zin'].forEach(function(id){document.getElementById(id).disabled=!modDoc;});
+}
+function modZoomTo(z){
+  if(!modDoc)return;
+  z=Math.max(.25,Math.min(4,z));if(Math.abs(z-modZoom)<.001)return;
+  if(activeEditor)commitEditor(false);
+  modZoom=z;updateZoomUI();
+  renderPage(modPage);
+}
+function modZoomBy(f){modZoomTo(modZoom*f);}
+function modZoomFit(){modZoomTo(1);}
+document.getElementById('main').addEventListener('wheel',function(e){
+  if(!(e.ctrlKey||e.metaKey)||currentMode!=='editor'||!modDoc)return;
+  e.preventDefault();modZoomBy(e.deltaY<0?1.1:1/1.1);
+},{passive:false});
 function modChangePage(d){
   var np=modPage+d; if(np<1||np>modTotal)return;
   if(activeEditor) commitEditor(false);
@@ -1703,13 +1726,13 @@ function mgrLoadPDF(file){
   }).catch(function(){ toast('Impossible de lire : '+file.name,'danger'); });
 }
 /* Rendu d'une page avec sa rotation (p.rot) et, si crop, son recadrage (p.crop : fractions x,y,w,h de la page affichee). */
-function mgrCanvas(p,width,withCrop){
+function mgrCanvas(p,width,withCrop,dpi){
   return mgrPjs[p.docId].getPage(p.idx+1).then(function(page){
     var rot=(((page.rotate||0)+(p.rot||0))%360+360)%360;
     var cr=withCrop&&p.crop?p.crop:null;
     var vp=page.getViewport({scale:1,rotation:rot});
-    var sc=width/(vp.width*(cr?cr.w:1));
-    sc=Math.min(sc,4096/Math.max(vp.width,vp.height));
+    var sc=dpi?dpi/72:width/(vp.width*(cr?cr.w:1));
+    sc=Math.min(sc,(dpi?9000:4096)/Math.max(vp.width,vp.height));
     var v2=page.getViewport({scale:sc,rotation:rot});
     var c=document.createElement('canvas');c.width=Math.max(1,Math.round(v2.width));c.height=Math.max(1,Math.round(v2.height));
     var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
@@ -1842,6 +1865,7 @@ function mgrShowPrev(id){
   var img=document.getElementById('mgr-prev-img'),ph=document.getElementById('mgr-prev-ph'),cap=document.getElementById('mgr-prev-cap');
   var f=id?mgrPage(id):null,tok=++mgrPrevTok;
   mgrShown=f?f.p.id:null;
+  if(!document.getElementById('mgr-prev').getClientRects().length)return;
   if(!f){img.style.display='none';ph.style.display='';cap.textContent='';return;}
   cap.textContent='Page '+f.n+' - '+f.p.name+(f.p.id===mgrSel?' (fixe)':'');
   if(f.p.big){img.src=f.p.big;img.style.display='block';ph.style.display='none';return;}
@@ -1904,7 +1928,7 @@ function mgrVLoad(){
   document.getElementById('mgr-v-wrap').classList.toggle('cropping',mgrV.crop);
   var show=function(u){img.onload=function(){mgrVSize();};img.src=u;if(img.complete)mgrVSize();};
   if(p.raw)show(p.raw);
-  else mgrCanvas(p,1600,false).then(function(c){p.raw=c.toDataURL('image/jpeg',.9);if(tok===mgrV.tok)show(p.raw);});
+  else mgrCanvas(p,2400,false).then(function(c){p.raw=c.toDataURL('image/jpeg',.9);if(tok===mgrV.tok)show(p.raw);});
 }
 function mgrVSize(){
   var img=document.getElementById('mgr-v-img'),body=document.getElementById('mgr-v-body');
@@ -2001,7 +2025,7 @@ function mgrExtract(fmt){
     mgrPages.forEach(function(p,i){
       chain=chain.then(function(){
         var base=(cleanName(p.name,60)||'document')+'_p'+('0000'+(i+1)).slice(-w);
-        if(fmt==='jpg')return mgrCanvas(p,1800,true).then(function(c){return c.toDataURL('image/jpeg',.92);}).then(function(u){
+        if(fmt==='jpg')return mgrCanvas(p,0,true,300).then(function(c){return c.toDataURL('image/jpeg',.95);}).then(function(u){
           var bin=atob(u.split(',')[1]),a=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)a[k]=bin.charCodeAt(k);
           return out(base+'.jpg',new Blob([a],{type:'image/jpeg'}));
         }).then(function(){n++;});
@@ -2079,7 +2103,7 @@ function showConfirm(title,msg,onOk){
    ========================================================================== */
 (function(){
 'use strict';
-const APP_VERSION = '1.2.6';              /* version de l'application : CHANGELOG.md */
+const APP_VERSION = '1.2.8';              /* version de l'application : CHANGELOG.md */
 const APP_ID = 'pdf-manager';
 const APP_FILE = 'pdf-manager.html';
 const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/pdf-manager/pdf-manager.html';
