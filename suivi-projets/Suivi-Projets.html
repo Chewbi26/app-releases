@@ -90,6 +90,9 @@ main{padding:6px 12px 70px}
 .ch h3 svg.i{color:var(--acc)}
 .ch .m{margin-left:auto;color:var(--ink3);font-size:11.5px}
 .cb{padding:10px 13px}
+.upv{background:none;border:0;padding:0;font:inherit;font-size:11px;color:inherit;opacity:.55;cursor:pointer;text-align:left}
+.upv:hover{opacity:.9;text-decoration:underline}.upv.new{opacity:1;color:var(--ok);font-weight:600}.upv.err{opacity:.9;color:var(--orange)}
+.upl{margin:0;padding-left:18px;line-height:1.6}.upl .ko{color:var(--dang)}
 .cfoot{padding:6px 13px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;color:var(--ink2)}
 .g12{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gut)}
 .g12>*{grid-column:span 12;min-width:0;margin-bottom:0}
@@ -278,7 +281,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <body>
 
 <div id="boot" class="boot"><div class="boot-card">
-  <div class="boot-h"><b>Suivi Projets</b><span id="bootVer"></span></div>
+  <div class="boot-h"><b>Suivi Projets</b><button class="upv" id="bootVer" type="button"></button></div>
   <div id="bootBody"><p>Chargement…</p></div>
 </div></div>
 
@@ -287,7 +290,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <nav class="side-nav" id="nav"></nav>
   <div class="side-foot">
     <button class="sf-link" data-go="reglages"><span data-ic="settings"></span><span>Réglages et logo</span></button>
-    <span class="hint" style="color:inherit;opacity:.45" id="appVer"></span>
+    <button class="upv" id="appVer" type="button"></button>
   </div>
 </aside>
 
@@ -313,7 +316,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.6';
+const APP_VERSION = '1.0.7';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 3, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -579,10 +582,138 @@ async function bootScreen(extra){
   $('bFile').onclick = openFile;
 }
 async function boot(){
-  $('bootVer').textContent = 'Version '+APP_VERSION; $('appVer').textContent = 'Version '+APP_VERSION;
+  updInit();
   icons();
   if(fsOK){ const d = await idbGet('dir'); if(d && await perm(d,false)){ openDir(d); return; } }
   bootScreen();
+}
+
+/* ============================================================================
+   MISE À JOUR DE L'APPLICATION
+   La dernière version est lue dans le dépôt public de diffusion (app-releases, dossier suivi-projets).
+   - Vérification automatique à l'ouverture, au plus une fois par période (12 h) ; résultat gardé dans le
+     navigateur (localStorage « suivi-projets-upd »). Hors période, aucun accès Internet.
+   - Bouton de version (menu de gauche et écran d'accueil) : vérification à la demande et mise à jour.
+   - « Mettre à jour » : l'application demande le dossier qui contient son fichier (mémorisé ensuite, clé
+     « appdir », distincte du dossier des données), copie la version actuelle dans le sous-dossier
+     « sauvegardes », puis remplace le fichier. Sans accès au dossier (Firefox, Safari) : téléchargement.
+   Ne pas renommer le dossier ni le fichier du dépôt public sans adapter UPDATE_URL.
+   ========================================================================== */
+const APP_FILE = 'Suivi-Projets.html';
+const UPDATE_URL = 'https://raw.githubusercontent.com/Chewbi26/app-releases/main/suivi-projets/Suivi-Projets.html';
+const UPD_KEY = 'suivi-projets-upd', UPD_HOURS = 12;
+const vcmp = (a,b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for(let i=0;i<3;i++){ if((x[i]||0)!==(y[i]||0)) return (x[i]||0)<(y[i]||0) ? -1 : 1; } return 0; };
+const fmtDT = d => d.toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'});
+const stamp = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds());
+let UPD = {};
+try{ UPD = JSON.parse(localStorage.getItem(UPD_KEY)||'{}') || {}; }catch(e){}
+function updNote(version, err){
+  if(err) UPD.err = err; else { UPD.t = Date.now(); UPD.latest = version; delete UPD.err; }
+  try{ localStorage.setItem(UPD_KEY, JSON.stringify(UPD)); }catch(e){}
+  updIcon();
+}
+const updErr = e => e instanceof TypeError ? 'serveur inaccessible (réseau bloqué ou hors ligne)' : String(e && e.message || e);
+/* bouton de version : normal, nouvelle version disponible (pastille), vérification échouée (avertissement) */
+function updIcon(){
+  let txt = 'Version '+APP_VERSION, cls = '', tip = 'Version '+APP_VERSION+'. Cliquer pour rechercher une mise à jour.'+(UPD.t ? '\nDernière vérification le '+fmtDT(new Date(UPD.t))+'.' : '');
+  if(UPD.err){ txt = '⚠ '+txt; cls = 'err'; tip = 'La vérification des mises à jour a échoué : '+UPD.err+'\nCliquer pour réessayer.'; }
+  else if(UPD.latest && vcmp(UPD.latest, APP_VERSION)>0){ txt = '● '+txt+' → '+UPD.latest; cls = 'new'; tip = 'Version '+UPD.latest+' disponible : cliquer pour mettre à jour.'; }
+  ['appVer','bootVer'].forEach(id=>{ const b = $(id); if(b){ b.textContent = txt; b.title = tip; b.className = 'upv'+(cls?' '+cls:''); } });
+}
+/* identité : la constante de format des données, présente dans toutes les versions */
+function parseApp(html){
+  const v = /const APP_VERSION = '(\d+\.\d+\.\d+)';/.exec(html);
+  if(!v || !/const FORMAT = 'suivi-projets'/.test(html)) throw new Error('ce fichier n\'est pas l\'application Suivi Projets.');
+  return {version:v[1]};
+}
+async function fetchLatest(){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), 20000);
+  try{ const r = await fetch(UPDATE_URL, {cache:'no-store', signal:ctl.signal});
+       if(!r.ok) throw new Error('le serveur a répondu '+r.status+'.');
+       return await r.text(); }
+  catch(e){ throw e.name==='AbortError' ? new Error('délai dépassé (20 s).') : e; }
+  finally{ clearTimeout(t); }
+}
+const dlHtml = html => download(new Blob([html],{type:'text/html'}), APP_FILE);
+function updPickFile(){ const i = document.createElement('input'); i.type = 'file'; i.accept = '.html,text/html';
+  i.onchange = async()=>{ if(i.files[0]) updDialog(await i.files[0].text()); }; i.click(); }
+async function updDialog(given){
+  modal('Mise à jour de l\'application', '<div class="cb">Recherche de la dernière version publiée…</div>', []);
+  let html, app;
+  try{ html = given!=null ? given : await fetchLatest(); app = parseApp(html); if(given==null) updNote(app.version); }
+  catch(e){
+    if(given==null) updNote(null, updErr(e));
+    modal('Mise à jour de l\'application', '<div class="cb"><div class="note w"><b>Impossible de lire la dernière version.</b> '+esc(e.message||e)+'</div>'+
+      '<p class="lead">Si le réseau bloque l\'accès à GitHub, téléchargez <a href="'+UPDATE_URL+'" target="_blank" rel="noopener">le fichier de la dernière version</a> depuis un poste qui y accède, puis choisissez-le ici.</p></div>',
+      [['Utiliser un fichier téléchargé…', ()=>{ updPickFile(); return false; }], ['Réessayer', ()=>{ updDialog(); return false; }, 'pr']]);
+    return;
+  }
+  const c = vcmp(app.version, APP_VERSION);
+  if(c<=0){
+    modal('Mise à jour de l\'application', '<div class="cb"><p class="lead">'+(c===0 ? 'Vous utilisez déjà la dernière version publiée (<b>'+esc(APP_VERSION)+'</b>).'
+      : 'La version proposée (<b>'+esc(app.version)+'</b>) est plus ancienne que celle que vous utilisez (<b>'+esc(APP_VERSION)+'</b>) : rien à faire.')+'</p></div>',
+      [['Utiliser un fichier téléchargé…', ()=>{ updPickFile(); return false; }]]);
+    return;
+  }
+  modal('Mise à jour de l\'application', '<div class="cb"><p class="lead">La version <b>'+esc(app.version)+'</b> est disponible (vous utilisez la <b>'+esc(APP_VERSION)+'</b>).</p>'+
+    (fsOK ? '<ul class="upl"><li>Le navigateur ne peut pas retrouver seul le fichier de l\'application : <b>vous choisirez le dossier</b> qui le contient (une seule fois).</li>'+
+      '<li>La version actuelle est copiée dans le sous-dossier <b>sauvegardes</b> de ce dossier, puis le fichier est remplacé.</li>'+
+      '<li>Vos données (<span class="mono">suivi-projets.json</span>) ne sont pas touchées ; elles sont enregistrées avant le rechargement.</li></ul>'
+    : '<div class="note w">Ce navigateur ne permet pas à l\'application de se remplacer elle-même. Téléchargez la nouvelle version et mettez-la à la place de l\'ancienne.</div>')+'</div>',
+    [['Utiliser un fichier téléchargé…', ()=>{ updPickFile(); return false; }], ['Télécharger seulement', ()=>{ dlHtml(html); return false; }]]
+      .concat(fsOK ? [['Mettre à jour…', ()=>{ updApply(app, html); return false; }, 'pr']] : []));
+}
+/* le fichier de l'application dans son dossier : celui de l'adresse de la page, sinon un .html de la version ouverte */
+async function findApp(dir){
+  const ok = async fh => { try{ const t = await (await fh.getFile()).text(); const a = parseApp(t); return a.version===APP_VERSION ? t : null; }catch(e){ return null; } };
+  let name = ''; try{ name = decodeURIComponent(location.pathname.split('/').pop()||''); }catch(e){}
+  if(name){ try{ const fh = await dir.getFileHandle(name), t = await ok(fh); if(t!=null) return {fh, t}; }catch(e){} }
+  for await (const [n,h] of dir.entries()){ if(h.kind==='file' && /\.html?$/i.test(n)){ const t = await ok(h); if(t!=null) return {fh:h, t}; } }
+  return null;
+}
+async function updApply(app, html){
+  const log = [], show = foot => modal('Mise à jour de l\'application', '<div class="cb"><ul class="upl">'+log.join('')+'</ul>'+(foot||'')+'</div>', []);
+  const say = (t, ko) => { log.push('<li'+(ko?' class="ko"':'')+'>'+t+'</li>'); show(); };
+  const stop = msg => say('<b>'+msg+'</b> Rien n\'a été modifié.', true);
+  try{
+    let dir = await idbGet('appdir'), af = null;
+    if(dir){ try{ if(await perm(dir, true)) af = await findApp(dir); }catch(e){} }
+    if(!af){
+      try{ dir = await window.showDirectoryPicker({id:'suivi-projets-app', mode:'readwrite'}); }
+      catch(e){ if(e.name==='AbortError'){ updDialog(html); return; } throw e; }
+      if(!(await perm(dir, true))){ stop('Le navigateur n\'a pas obtenu le droit de modifier le dossier « '+esc(dir.name)+' ».'); return; }
+      af = await findApp(dir);
+      if(!af){ stop('Le dossier « '+esc(dir.name)+' » ne contient pas la version '+esc(APP_VERSION)+' de l\'application ouverte. Choisissez le dossier du fichier à partir duquel cette page a été ouverte.'); return; }
+      await idbSet('appdir', dir);
+    }
+    say('Application actuelle : <b>'+esc(af.fh.name)+'</b> (version '+esc(APP_VERSION)+').');
+    /* sauvegarde : sans elle, on s'arrête */
+    let bname = '';
+    try{
+      const bd = await dir.getDirectoryHandle('sauvegardes', {create:true}), base = af.fh.name.replace(/\.html?$/i,'');
+      bname = base+' '+APP_VERSION+'.html'; let write = true;
+      try{ const ex = await (await bd.getFileHandle(bname)).getFile(); if(await ex.text()!==af.t) bname = base+' '+APP_VERSION+' ('+stamp(new Date())+').html'; else write = false; }
+      catch(e){ if(e.name!=='NotFoundError') throw e; }
+      if(write){ const w = await (await bd.getFileHandle(bname,{create:true})).createWritable(); await w.write(af.t); await w.close(); }
+      say('Application sauvegardée : <span class="mono">sauvegardes\\'+esc(bname)+'</span>.');
+    }catch(e){ console.error(e); stop('La sauvegarde de l\'application a échoué ('+esc(e.message||e)+').'); return; }
+    try{ const w = await af.fh.createWritable(); await w.write(html); await w.close(); }
+    catch(e){ console.error(e); stop('Le fichier de l\'application n\'a pas pu être remplacé ('+esc(e.message||e)+').'); return; }
+    say('Application remplacée par la version <b>'+esc(app.version)+'</b>.');
+    const lost = D && SRC.dirty && SRC.mode!=='fs';
+    modal('Mise à jour de l\'application', '<div class="cb"><ul class="upl">'+log.join('')+'</ul><div class="note i" style="margin:10px 0 0">Mise à jour terminée. Rechargez la page pour utiliser la version '+esc(app.version)+'.'+
+      (lost ? ' <b>Des modifications ne sont pas enregistrées</b> (fichier ouvert sans lien) : utilisez « Enregistrer » avant de recharger.' : '')+'</div></div>',
+      [['Recharger la page', async ()=>{ if(D && SRC.dirty && SRC.mode==='fs'){ clearTimeout(saveT); await save(); } location.reload(); }, 'pr']]);
+  }catch(e){
+    console.error(e);
+    modal('Mise à jour de l\'application', '<div class="cb"><div class="note w"><b>La mise à jour a échoué.</b> '+esc(e.message||e)+'</div></div>', []);
+  }
+}
+function updInit(){
+  ['appVer','bootVer'].forEach(id=>{ const b = $(id); if(b) b.onclick = ()=>updDialog(); });
+  updIcon();
+  if(!UPD.t || Date.now()-UPD.t >= UPD_HOURS*3600000) fetchLatest().then(parseApp).then(a=>updNote(a.version), e=>updNote(null, updErr(e)));
 }
 
 /* ---------------------------------------------------------------- interface commune */

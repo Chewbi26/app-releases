@@ -4,9 +4,9 @@ Application web autonome (un seul fichier HTML, aucune ressource Internet) de su
 
 Les données restent dans un fichier `suivi-projets.json` choisi par l'utilisateur (dossier local ou partage réseau) ; rien n'est envoyé sur un serveur. Le fichier diffusé ne contient aucune donnée.
 
-**Dernière version : 1.0.6**
+**Dernière version : 1.0.7**
 
-- Télécharger : [Suivi Projets.html](Suivi%20Projets.html) (bouton « Download raw file »)
+- Télécharger : [Suivi-Projets.html](Suivi-Projets.html) (bouton « Download raw file »)
 - Versions précédentes : dossier [versions](versions)
 - Navigateur conseillé : Edge ou Chrome (enregistrement automatique dans un dossier).
 
