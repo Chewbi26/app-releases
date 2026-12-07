@@ -319,7 +319,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.13';
+const APP_VERSION = '1.0.14';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 4, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -479,7 +479,7 @@ function res(e){
 /* tickets liés à un sous-jalon ; badges de tickets */
 const sjTks = s => (s.ticketIds||[]).map(id=>byId(D.tickets,id)).filter(Boolean);
 const tkNums = L => L.map(t=>t.num).join(', ');
-const tkBs = L => L.map(t=>'<span class="b q">'+esc(t.num)+'</span>').join(' ');
+const tkBs = L => L.map(t=>'<span class="b q" title="'+esc(t.titre||'')+'">'+esc(t.num)+'</span>').join(' ');
 const refLabel = e => { const r = res(e); return r.sj ? sLabel(r.sj) : (r.j ? jLabel(r.j) : '(sans jalon)'); };
 const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
 
@@ -998,7 +998,7 @@ function pSaisie(m){
     if(!f.ref){ el.innerHTML = '<span class="hint">Le projet, le thème, le jalon, le ticket et le COPIL se déduisent du sous-jalon choisi.</span>'; return; }
     const r = res(f);
     el.innerHTML = (r.pj ? '<span class="b">'+esc(r.pj.nom)+'</span>' : '')+(r.th ? '<span class="b pr">'+esc(r.th.nom)+'</span>' : '')+
-      (r.sj && r.j ? '<span class="b">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+r.tks.map(t=>'<span class="b q">'+ic('ticket')+' '+esc(t.num)+'</span>').join('')+
+      (r.sj && r.j ? '<span class="b">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+r.tks.map(t=>'<span class="b q" title="'+esc(t.titre||'')+'">'+ic('ticket')+' '+esc(t.num)+'</span>').join('')+
       (r.cp ? '<span class="b in">'+esc(r.cp.code)+'</span>' : '');
   }
   /* favoris et derniers utilisés : un clic sélectionne */
