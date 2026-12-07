@@ -316,7 +316,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.7';
+const APP_VERSION = '1.0.8';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 3, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -410,7 +410,7 @@ function blank(){
       projets:['DPI actuel','DPI de GHT'].map(L),
       themes:['Identité & INS','Mouvements patients','Pharmacie & circuit du médicament','Prescription','Dossier de soins',
         'Dossier médical','Courrier & documents','Résultats biologie / imagerie','Interopérabilité',
-        'Habilitations & paramétrage transverse','Reprise de données / migration','Formation & accompagnement','Pilotage & COPIL'].map(n=>Object.assign(L(n),{projets:[]})),
+        'Habilitations & paramétrage transverse','Reprise de données / migration','Formation & accompagnement','Pilotage & COPIL'].map(n=>Object.assign(L(n),{projets:[], envs:[]})),
       lieux:['Bureau S.I.','Télétravail','Pharmacie','Médecine','SMR','EHPAD','Radiologie','Bureau des entrées','Réunion GHT / extérieur'].map(L),
       intervenants:['Chargé de projet DPI','RSI / RSSI','Pharmacien','Cadre de santé','IDE référent','Médecin référent','Éditeur'].map(L),
       types:TYPES0.map(([id,nom])=>({id, nom})), modes:MODES0.map(L), envs:ENVS0.map(L)},
@@ -434,7 +434,10 @@ function check(o){
   if(!o.ui.logo && o.ui.logos && o.ui.logos.length) o.ui.logo = o.ui.logos[0].data;
   delete o.ui.logos;
   if(o.ui.titre==='Suivi projet DPI') o.ui.titre = 'Suivi Projets';
-  o.listes.themes.forEach(t=>{ if(!Array.isArray(t.projets)) t.projets = []; });
+  o.listes.themes.forEach(t=>{ if(!Array.isArray(t.projets)) t.projets = [];
+    /* 1.0.8 : case « Environnement » (env) -> environnements proposés pour le thème (envs) ; cochée = tous les environnements affichés */
+    if(!Array.isArray(t.envs)) t.envs = t.env ? o.listes.envs.filter(x=>!x.off).map(x=>x.id) : [];
+    delete t.env; });
   o.entrees.forEach(e=>{ if(!Array.isArray(e.intervIds)){ e.intervIds = e.intervId ? [e.intervId] : []; delete e.intervId; } });
   /* structure 2 -> 3 : type en clair (Action, Évolution, Blocage) -> identifiant de la liste des types ; mode de contact vide */
   const OLDT = {'Action':TY_DEF, 'Évolution':'ty-nouv', 'Blocage':TY_BLQ}, T = o.listes.types;
@@ -759,8 +762,24 @@ const sopts = (arr, sel, empty) => (empty!=null ? opt('',empty,sel) : '')+arr.ma
 const typeB = t => '<span class="b '+(TY_CLS[t]||'')+'">'+esc(lname('types',t)||'—')+'</span>';
 const modeTxt = e => lname('modes', e.modeId);
 const attTxt = e => lname('intervenants', e.attenteId);
-/* environnement : proposé seulement si le thème du jalon l'active (thème.env) */
-const envOn = e => { const r = res(e); return !!(r.th && r.th.env); };
+/* environnement : proposé seulement si le thème du jalon en retient (thème.envs) ; seules ces valeurs sont proposées */
+const envsOf = th => th ? D.listes.envs.filter(x=>(th.envs||[]).includes(x.id)) : [];
+const envOn = e => envsOf(res(e).th).some(x=>!x.off);
+const envOk = (e, id) => !id || envsOf(res(e).th).some(x=>x.id===id);
+const envOpts = e => opt('','—',e.envId||'')+envsOf(res(e).th).filter(x=>!x.off || x.id===e.envId).map(x=>opt(x.id,x.nom,e.envId||'')).join('')+
+  (e.envId && !envOk(e, e.envId) ? opt(e.envId, envTxt(e), e.envId) : '');
+/* valeurs par défaut personnelles : localStorage du navigateur (« suivi-projets-defauts »), par fichier de données (ui.uid) ;
+   sans valeur personnelle, la valeur commune du fichier (defauts) s'applique. Les saisies déjà faites ne changent pas. */
+const MYDEF_KEY = 'suivi-projets-defauts', DEF_L = {lieu:'lieux', intervenant:'intervenants', type:'types', mode:'modes'};
+const myAll = () => { try{ return JSON.parse(localStorage.getItem(MYDEF_KEY)||'{}') || {}; }catch(e){ return {}; } };
+function myDef(k){ const o = D.ui.uid ? myAll()[D.ui.uid] : null, v = o ? o[k] : undefined;
+  return v==null ? null : v==='' ? (k==='type' ? null : '') : (D.listes[DEF_L[k]].some(x=>x.id===v) ? v : null); }
+const defOf = k => { const v = myDef(k); return v!=null ? v : (D.defauts[k]||''); };
+function setMyDef(k, v){
+  if(!D.ui.uid){ D.ui.uid = uid(); touch(); }
+  const a = myAll(), o = a[D.ui.uid] || {}; if(v==null) delete o[k]; else o[k] = v; a[D.ui.uid] = o;
+  try{ localStorage.setItem(MYDEF_KEY, JSON.stringify(a)); }catch(e){ toast('Valeur personnelle non mémorisée : stockage du navigateur indisponible.', true); }
+}
 const envTxt = e => lname('envs', e.envId);
 const critB = c => c ? '<span class="b '+(c==='Bloquante'?'dg':c==='Haute'?'q':c==='Moyenne'?'in':'')+'">'+esc(c)+'</span>' : '';
 const tkOpts = sel => opt('','—',sel)+D.tickets.slice().sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}))
@@ -921,8 +940,8 @@ function pHome(m){
 }
 
 /* ================================================================ PAGE : saisie du jour */
-function newDraft(){ return {id:null, date:today(), debut:'', fin:'', duree:'', ref:'', type:D.defauts.type||TY_DEF, modeId:D.defauts.mode||'', commentaire:'',
-  lieuId:D.defauts.lieu||'', intervIds:D.defauts.intervenant ? [D.defauts.intervenant] : [], ticketId:'', attenteId:'', envId:''}; }
+function newDraft(){ return {id:null, date:today(), debut:'', fin:'', duree:'', ref:'', type:defOf('type')||TY_DEF, modeId:defOf('mode'), commentaire:'',
+  lieuId:defOf('lieu'), intervIds:defOf('intervenant') ? [defOf('intervenant')] : [], ticketId:'', attenteId:'', envId:''}; }
 const refExists = v => selectable(v);
 function recentRefs(){ const s = []; D.entrees.slice().sort((a,b)=>((b.maj||'')+b.date).localeCompare((a.maj||'')+a.date)).forEach(e=>{
   if(e.ref && !s.includes(e.ref) && s.length<8 && refExists(e.ref)) s.push(e.ref); }); return s; }
@@ -942,7 +961,7 @@ function pSaisie(m){
      [[0,15,30,45],[60,90,120,180,240]].map(r=>'<div class="qd">'+r.map(x=>'<button class="btn sm" data-qd="'+x+'">'+(x<60?x+' min':fdur(x))+'</button>').join('')+'</div>').join('')+
      '<div style="margin-top:12px"><label class="f">Type</label><div class="seg" id="fType">'+D.listes.types.filter(x=>!x.off || x.id===f.type).map(x=>'<button class="btn'+(TY_CLS[x.id]?' t-'+TY_CLS[x.id]:'')+(f.type===x.id?' on':'')+'" data-t="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
      '<div style="margin-top:10px"><label class="f">Mode de contact</label><div class="seg" id="fMode" title="Cliquer de nouveau pour retirer">'+D.listes.modes.filter(x=>!x.off || x.id===f.modeId).map(x=>'<button class="btn'+(f.modeId===x.id?' on':'')+'" data-mo="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
-     '<div style="margin-top:10px" id="fEnvW"><label class="f">Environnement</label><div class="seg" id="fEnv" title="Cliquer de nouveau pour retirer">'+D.listes.envs.filter(x=>!x.off || x.id===f.envId).map(x=>'<button class="btn'+(f.envId===x.id?' on':'')+'" data-en="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
+     '<div style="margin-top:10px" id="fEnvW"><label class="f">Environnement</label><div class="seg" id="fEnv" title="Cliquer de nouveau pour retirer"></div></div>'+
    '</div><div>'+
      '<label class="f">Jalon / sous-jalon <span class="req">*</span></label><div style="display:flex;gap:6px"><div class="pick" id="fPick" style="flex:1"><input type="text" placeholder="Tapez un code, un mot du libellé ou un thème…" autocomplete="off"></div><span id="fFav"></span></div>'+
      '<div class="resolved" id="fRes"></div>'+
@@ -962,7 +981,8 @@ function pSaisie(m){
   const select = v => { f.ref = v; P.set(v); showRes(); $('fCom').focus(); };
   function showRes(){
     const el = $('fRes'); if(!el) return;
-    $('fEnvW').style.display = envOn(f) ? '' : 'none';
+    if(!envOk(f, f.envId)) f.envId = '';
+    $('fEnvW').style.display = envOn(f) ? '' : 'none'; envBtns();
     $('fFav').innerHTML = f.ref ? favBtn(f.ref) : '';
     $('fFav').querySelectorAll('[data-fav]').forEach(b=>b.onclick = ()=>{ toggleFav(b.dataset.fav); showRes(); chips(); });
     if(!f.ref){ el.innerHTML = '<span class="hint">Le projet, le thème, le jalon, le ticket et le COPIL se déduisent du sous-jalon choisi.</span>'; return; }
@@ -1000,7 +1020,10 @@ function pSaisie(m){
   $('fDeb').onchange = ()=>calc('deb'); $('fFin').onchange = ()=>calc('fin'); $('fDur').onchange = ()=>calc('dur');
   m.querySelectorAll('[data-qd]').forEach(b=>b.onclick = ()=>{ $('fDur').value = fdur(+b.dataset.qd); calc('dur'); });
   $('fType').querySelectorAll('[data-t]').forEach(b=>b.onclick = ()=>{ f.type = b.dataset.t; $('fType').querySelectorAll('.btn').forEach(x=>x.classList.toggle('on', x===b)); });
-  $('fEnv').querySelectorAll('[data-en]').forEach(b=>b.onclick = ()=>{ f.envId = f.envId===b.dataset.en ? '' : b.dataset.en; $('fEnv').querySelectorAll('.btn').forEach(x=>x.classList.toggle('on', x.dataset.en===f.envId)); });
+  function envBtns(){
+    $('fEnv').innerHTML = envsOf(res(f).th).filter(x=>!x.off || x.id===f.envId).map(x=>'<button class="btn'+(f.envId===x.id?' on':'')+'" data-en="'+x.id+'">'+esc(x.nom)+'</button>').join('');
+    $('fEnv').querySelectorAll('[data-en]').forEach(b=>b.onclick = ()=>{ f.envId = f.envId===b.dataset.en ? '' : b.dataset.en; $('fEnv').querySelectorAll('.btn').forEach(x=>x.classList.toggle('on', x.dataset.en===f.envId)); });
+  }
   $('fMode').querySelectorAll('[data-mo]').forEach(b=>b.onclick = ()=>{ f.modeId = f.modeId===b.dataset.mo ? '' : b.dataset.mo; $('fMode').querySelectorAll('.btn').forEach(x=>x.classList.toggle('on', x.dataset.mo===f.modeId)); });
   $('fLieu').onchange = e=>f.lieuId = e.target.value;
   /* Blocage / Correction : ticket mis en avant, « En attente de » affiché */
@@ -1029,8 +1052,8 @@ function pSaisie(m){
     else if(!selectable(f.ref)) err.push('un sous-jalon (ce jalon a des sous-jalons)');
     if(err.length){ $('fErr').innerHTML = '<span style="color:var(--dang)">À compléter : '+err.join(', ')+'.</span>'; return; }
     if(d > 14*60){ $('fErr').innerHTML = '<span style="color:var(--dang)">Durée supérieure à 14 h : vérifiez.</span>'; return; }
-    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||D.defauts.type||TY_DEF, modeId:f.modeId||'', envId:envOn(f) ? f.envId||'' : '', attenteId:needLink(f.type) ? f.attenteId||'' : '',
-      commentaire:(f.commentaire||'').trim(), lieuId:f.lieuId||'', intervIds:f.intervIds.slice(), ticketId:f.ticketId||'', maj:new Date().toISOString()};
+    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:envOn(f) && envOk(f, f.envId) ? f.envId||'' : '', attenteId:needLink(f.type) ? f.attenteId||'' : '',
+      commentaire:(f.commentaire||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketId:f.ticketId||'', maj:new Date().toISOString()};
     const i = D.entrees.findIndex(e=>e.id===rec.id);
     if(i>=0) D.entrees[i] = Object.assign(D.entrees[i], rec); else { rec.cree = rec.maj; D.entrees.push(rec); }
     touch(); toast(i>=0 ? 'Activité mise à jour.' : 'Activité enregistrée : '+hm(d)+'.');
@@ -1155,14 +1178,14 @@ function pJournal(m){
       commit = () => { const d = parseDur(q('iU').value); if(d==null || d>14*60){ toast('Durée illisible ou supérieure à 14 h.', true); return false; }
         const o = {duree:d}; if(tmin(x.debut)!=null) o.fin = mtim(tmin(x.debut)+d); return o; }; }
     else if(f==='ref'){ box.innerHTML = '<div class="pick" style="min-width:280px"><input type="text" autocomplete="off"></div>';
-      let v = x.ref; commit = () => { if(v===x.ref) return null; const o = {ref:v}; if(!envOn({ref:v})) o.envId = ''; return o; };
+      let v = x.ref; commit = () => { if(v===x.ref) return null; const o = {ref:v}; if(!envOn({ref:v}) || !envOk({ref:v}, x.envId)) o.envId = ''; return o; };
       picker(box.firstChild, x.ref, p=>{ if(p && selectable(p)){ v = p; end(true); } }); }
     else if(f==='type'){ const tys = D.listes.types.filter(t=>!t.off || t.id===x.type).map(t=>opt(t.id,t.nom,x.type)).join('');
       box.innerHTML = sel('iT', tys)+'<div id="iAW" style="margin-top:4px"><label class="f">En attente de</label>'+sel('iAt', lopts('intervenants', x.attenteId||'', '—'))+'</div>';
       const sh = () => { q('iAW').style.display = needLink(q('iT').value) ? '' : 'none'; };
       sh(); q('iT').onchange = ()=>{ sh(); if(!needLink(q('iT').value)) end(true); };
       commit = () => ({type:q('iT').value, attenteId:needLink(q('iT').value) ? q('iAt').value : ''}); }
-    else if(f==='env'){ box.innerHTML = sel('iE', lopts('envs', x.envId||'', '—')); q('iE').onchange = ()=>end(true); commit = () => ({envId:q('iE').value}); }
+    else if(f==='env'){ box.innerHTML = sel('iE', envOpts(x)); q('iE').onchange = ()=>end(true); commit = () => ({envId:q('iE').value}); }
     else if(f==='mode'){ box.innerHTML = sel('iM', lopts('modes', x.modeId||'', '—')); q('iM').onchange = ()=>end(true); commit = () => ({modeId:q('iM').value}); }
     else if(f==='lieu'){ box.innerHTML = sel('iL', lopts('lieux', x.lieuId||'', '(par défaut)')); q('iL').onchange = ()=>end(true); commit = () => ({lieuId:q('iL').value}); }
     else if(f==='ticket'){ box.innerHTML = sel('iK', tkOpts(x.ticketId||'')); q('iK').onchange = ()=>end(true); commit = () => ({ticketId:q('iK').value}); }
@@ -1384,12 +1407,12 @@ const LISTS = [['projets','Projets'],['themes','Thèmes'],['lieux','Lieux'],['in
 function pRef(m){
   m.innerHTML = head('Paramétrage', 'Référentiel')+
    '<div class="note i">Renommer une valeur la renomme partout. Une valeur utilisée ne peut pas être supprimée : masquez-la, elle disparaît des listes de saisie mais reste dans l\'historique. '+
-   'Un thème associé à des projets n\'est proposé que pour ces projets ; sans projet coché, il est proposé partout. « Environnement » coché sur un thème : la saisie propose de préciser l\'environnement (Production, Test…).</div><div class="g12">'+
+   'Un thème associé à des projets n\'est proposé que pour ces projets ; sans projet coché, il est proposé partout. Environnements cochés sur un thème : la saisie propose uniquement ces environnements ; aucun coché : pas d\'environnement pour ce thème. « par défaut » : valeur appliquée à vos nouvelles saisies (voir Réglages).</div><div class="g12">'+
     LISTS.map(([k,t])=>'<div class="card '+(k==='themes'?'w8':'w4')+'"><div class="ch"><h3>'+t+'</h3><span class="m">'+D.listes[k].length+'</span></div><div class="scroll" style="max-height:60vh"><table><tbody>'+
       D.listes[k].map((x,i)=>'<tr class="'+(x.off?'off':'')+'"><td><span class="cell" data-ren="'+k+':'+x.id+'" style="cursor:text">'+esc(x.nom)+'</span>'+
-        ((k==='lieux'&&D.defauts.lieu===x.id)||(k==='intervenants'&&D.defauts.intervenant===x.id)||(k==='types'&&D.defauts.type===x.id)||(k==='modes'&&D.defauts.mode===x.id)?' <span class="b pr">par défaut</span>':'')+'</td>'+
+        ((k==='lieux'&&defOf('lieu')===x.id)||(k==='intervenants'&&defOf('intervenant')===x.id)||(k==='types'&&defOf('type')===x.id)||(k==='modes'&&defOf('mode')===x.id)?' <span class="b pr">par défaut</span>':'')+'</td>'+
         (k==='themes' ? '<td><div class="chips">'+D.listes.projets.map(p=>'<span class="chip'+(x.projets.includes(p.id)?' on':'')+'" data-tp="'+x.id+':'+p.id+'" title="Associer à ce projet">'+esc(p.nom)+'</span>').join('')+
-          '<span class="chip'+(x.env?' on':'')+'" data-tenv="'+x.id+'" title="Proposer le choix de l\'environnement dans la saisie" style="margin-left:8px">Environnement</span></div></td>' : '')+
+          '<span class="hint" style="margin-left:8px">Env. :</span>'+D.listes.envs.filter(e=>!e.off || x.envs.includes(e.id)).map(e=>'<span class="chip'+(x.envs.includes(e.id)?' on':'')+'" data-tenv="'+x.id+':'+e.id+'" title="Proposer cet environnement dans la saisie pour ce thème">'+esc(e.nom)+'</span>').join('')+'</div></td>' : '')+
         '<td class="act"><button class="btn ghost ic" data-up="'+k+':'+i+'" title="Monter"'+(i===0?' disabled':'')+'>'+ic('up')+'</button>'+
         '<button class="btn ghost ic" data-dn="'+k+':'+i+'" title="Descendre"'+(i===D.listes[k].length-1?' disabled':'')+'>'+ic('down')+'</button>'+
         '<button class="btn ghost sm" data-off="'+k+':'+x.id+'">'+(x.off?'Afficher':'Masquer')+'</button><button class="btn ghost ic dg" data-ldel="'+k+':'+x.id+'">'+ic('trash')+'</button></td></tr>').join('')+
@@ -1402,8 +1425,9 @@ function pRef(m){
     envs:()=>D.entrees.some(e=>e.envId===id)})[k]();
   m.querySelectorAll('[data-add]').forEach(i=>i.onkeydown = e=>{ if(e.key!=='Enter') return; const v = i.value.trim(), k = i.dataset.add; if(!v) return;
     if(D.listes[k].some(x=>norm(x.nom)===norm(v))){ toast('Cette valeur existe déjà.', true); return; }
-    D.listes[k].push(k==='themes' ? Object.assign(L(v),{projets:[]}) : L(v)); touch(); go('ref'); setTimeout(()=>{ const n = document.querySelector('[data-add="'+k+'"]'); if(n) n.focus(); },30); });
-  m.querySelectorAll('[data-tenv]').forEach(c=>c.onclick = ()=>{ const t = byId(D.listes.themes, c.dataset.tenv); t.env = !t.env; c.classList.toggle('on', t.env); touch(); });
+    D.listes[k].push(k==='themes' ? Object.assign(L(v),{projets:[], envs:[]}) : L(v)); touch(); go('ref'); setTimeout(()=>{ const n = document.querySelector('[data-add="'+k+'"]'); if(n) n.focus(); },30); });
+  m.querySelectorAll('[data-tenv]').forEach(c=>c.onclick = ()=>{ const [tid,eid] = c.dataset.tenv.split(':'), t = byId(D.listes.themes,tid), i = t.envs.indexOf(eid);
+    if(i>=0) t.envs.splice(i,1); else t.envs.push(eid); c.classList.toggle('on', i<0); touch(); });
   m.querySelectorAll('[data-tp]').forEach(c=>c.onclick = ()=>{ const [tid,pid] = c.dataset.tp.split(':'), t = byId(D.listes.themes,tid), i = t.projets.indexOf(pid);
     if(i>=0) t.projets.splice(i,1); else t.projets.push(pid); c.classList.toggle('on', i<0); touch(); });
   m.querySelectorAll('[data-ren]').forEach(c=>c.onclick = ()=>{ const [k,id] = c.dataset.ren.split(':'), x = byId(D.listes[k],id);
@@ -1415,7 +1439,8 @@ function pRef(m){
     if(k==='types' && id===TY_BLQ){ toast('« '+lname(k,id)+' » sert aux indicateurs de blocage : il ne peut pas être supprimé.', true); return; }
     if(used(k,id)){ toast('Valeur utilisée (ou par défaut) : masquez-la plutôt.', true); return; }
     confirmDel('« '+lname(k,id)+' »', ()=>{ D.listes[k] = D.listes[k].filter(x=>x.id!==id);
-      if(k==='projets') D.listes.themes.forEach(t=>t.projets = t.projets.filter(p=>p!==id)); touch(); go('ref'); }); });
+      if(k==='projets') D.listes.themes.forEach(t=>t.projets = t.projets.filter(p=>p!==id));
+      if(k==='envs') D.listes.themes.forEach(t=>t.envs = (t.envs||[]).filter(e=>e!==id)); touch(); go('ref'); }); });
 }
 
 /* ================================================================ PAGE : réglages */
@@ -1429,11 +1454,16 @@ function pReglages(m){
      '<div style="flex:1;min-width:180px"><label class="f">Taille du logo : <b id="lgHv">'+(+D.ui.logoH||30)+' px</b></label><input type="range" id="lgH" min="20" max="64" step="1" value="'+(+D.ui.logoH||30)+'"></div></div>'+
      '<div class="cfoot"><button class="btn" id="lgAdd">'+ic('upload')+' Choisir une image…</button><button class="btn ghost dg" id="lgDel">Retirer le logo</button><span class="hint">PNG, JPG ou SVG, 300 Ko maximum.</span></div></div>'+
    '<div class="card w6"><div class="ch"><h3>'+ic('users')+'Valeurs par défaut de la saisie</h3></div><div class="fgrid">'+
+     '<div class="full"><b>Mes valeurs</b> <span class="hint">mémorisées dans ce navigateur, pour ce fichier de données</span></div>'+
+     [['lieu','Lieu'],['intervenant','Intervenant'],['type','Type'],['mode','Mode de contact']].map(([k,l])=>{ const v = myDef(k), c = lname(DEF_L[k], D.defauts[k]);
+       return '<div><label class="f">'+l+'</label><select data-my="'+k+'">'+opt('*','Valeur commune'+(c?' ('+c+')':' (aucune)'),v==null?'*':v)+(k!=='type'?opt('','— aucune',v==null?'*':v):'')+
+         D.listes[DEF_L[k]].filter(x=>!x.off || x.id===v).map(x=>opt(x.id,x.nom,v==null?'*':v)).join('')+'</select></div>'; }).join('')+
+     '<div class="full" style="margin-top:6px"><b>Valeurs communes</b> <span class="hint">enregistrées dans le fichier, pour les personnes sans valeur personnelle</span></div>'+
      '<div><label class="f">Lieu par défaut</label><select id="uL">'+lopts('lieux',D.defauts.lieu,'—')+'</select></div>'+
      '<div><label class="f">Intervenant par défaut</label><select id="uI">'+lopts('intervenants',D.defauts.intervenant,'—')+'</select></div>'+
      '<div><label class="f">Type par défaut</label><select id="uTy">'+lopts('types',D.defauts.type)+'</select></div>'+
      '<div><label class="f">Mode de contact par défaut</label><select id="uMo">'+lopts('modes',D.defauts.mode,'—')+'</select></div>'+
-     '<div class="full hint">Une nouvelle saisie part de ces valeurs.</div></div></div>'+
+     '<div class="full hint">Une nouvelle saisie part de vos valeurs, sinon des valeurs communes. Les saisies déjà enregistrées ne changent pas.</div></div></div>'+
    '<div class="card w6"><div class="ch"><h3>'+ic('folder')+'Fichier de données</h3></div><div class="cb">'+
      '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b> › <span class="mono">'+esc(SRC.file)+'</span>. Enregistrement automatique ; une copie par jour dans le sous-dossier « sauvegardes ».'
        : 'Fichier <span class="mono">'+esc(SRC.file)+'</span> ouvert sans lien : « Enregistrer » télécharge le fichier, à remettre sur le partage.')+'</p>'+
@@ -1448,6 +1478,7 @@ function pReglages(m){
   $('uI').onchange = e=>{ D.defauts.intervenant = e.target.value; touch(); };
   $('uTy').onchange = e=>{ D.defauts.type = e.target.value; touch(); };
   $('uMo').onchange = e=>{ D.defauts.mode = e.target.value; touch(); };
+  m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value==='*' ? null : s.value); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
   if($('uDir')) $('uDir').onclick = linkDir;
   if($('uRel')) $('uRel').onclick = reopen;
   $('uJson').onclick = ()=>download(JSON.stringify(D,null,1), 'suivi-projets-copie-'+today()+'.json', 'application/json');
