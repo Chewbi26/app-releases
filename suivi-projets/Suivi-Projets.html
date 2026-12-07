@@ -319,8 +319,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.11';
-const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 3, DFILE = 'suivi-projets.json';
+const APP_VERSION = '1.0.13';
+const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 4, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -423,7 +423,7 @@ function blank(){
   o.defauts.lieu = o.listes.lieux[0].id; o.defauts.intervenant = o.listes.intervenants[0].id;
   return o;
 }
-/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi) et 2 */
+/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2 et 3 */
 function check(o){
   if(!o || (o.format!==FORMAT && o.format!==OLD_FORMAT)) throw new Error('ce fichier n\'est pas un fichier de données de Suivi Projets.');
   if((+o.formatVersion||0) > DATA_FORMAT) throw new Error('fichier enregistré par une version plus récente de l\'application ('+(o.appVersion||'?')+').');
@@ -453,6 +453,10 @@ function check(o){
     let x = T.find(y=>y.id===OLDT[e.type]) || T.find(y=>norm(y.nom)===norm(e.type));
     if(!x){ x = L(e.type); T.push(x); }
     e.type = x.id; });
+  /* structure 3 -> 4 : un sous-jalon peut être lié à plusieurs tickets (ticketId -> ticketIds) */
+  o.sj.forEach(s=>{ if(!Array.isArray(s.ticketIds)) s.ticketIds = s.ticketId ? [s.ticketId] : []; delete s.ticketId; });
+  /* 1.0.13 : participants des COPIL (intervenants du référentiel et autres participants en clair) */
+  o.copils.forEach(c=>{ if(!Array.isArray(c.intervIds)) c.intervIds = []; if(c.autres==null) c.autres = ''; });
   o.tickets.forEach(t=>{ if(t.titre==null){ t.titre = t.objet||''; delete t.objet; } if(!Array.isArray(t.echanges)) t.echanges = []; });
   o.format = FORMAT; o.formatVersion = DATA_FORMAT;
   return o;
@@ -462,16 +466,20 @@ const lname = (k,id) => { const x = byId(D.listes[k],id); return x ? x.nom : '';
 const jLabel = j => j ? (j.code ? j.code+' · ' : '')+j.libelle : '';
 const sLabel = s => s ? (s.code ? s.code+' · ' : '')+s.libelle : '';
 const cmpCode = (a,b) => String(a.code||a.libelle||'').localeCompare(String(b.code||b.libelle||''),'fr',{numeric:true});
-/* tout ce qu'on déduit d'une saisie : sous-jalon, jalon, thème, projet, ticket, COPIL, lieu et intervenants retenus */
+/* tout ce qu'on déduit d'une saisie : sous-jalon, jalon, thème, projet, tickets (celui de la saisie, sinon ceux du sous-jalon), COPIL, lieu et intervenants retenus */
 function res(e){
   let sj = null, j = null;
   if(e.ref && e.ref[0]==='S'){ sj = byId(D.sj, e.ref.slice(2)); j = sj ? byId(D.jalons, sj.jalonId) : null; }
   else if(e.ref && e.ref[0]==='J') j = byId(D.jalons, e.ref.slice(2));
   const ids = (e.intervIds && e.intervIds.length) ? e.intervIds : (D.defauts.intervenant ? [D.defauts.intervenant] : []);
   return {sj, j, th: j ? byId(D.listes.themes, j.themeId) : null, pj: j ? byId(D.listes.projets, j.projetId) : null,
-    tk: byId(D.tickets, e.ticketId || (sj && sj.ticketId)), cp: byId(D.copils, sj && sj.copilId),
+    tks: e.ticketId ? [byId(D.tickets, e.ticketId)].filter(Boolean) : (sj ? sjTks(sj) : []), cp: byId(D.copils, sj && sj.copilId),
     lieu: byId(D.listes.lieux, e.lieuId || D.defauts.lieu), intervs: ids.map(id=>byId(D.listes.intervenants,id)).filter(Boolean)};
 }
+/* tickets liés à un sous-jalon ; badges de tickets */
+const sjTks = s => (s.ticketIds||[]).map(id=>byId(D.tickets,id)).filter(Boolean);
+const tkNums = L => L.map(t=>t.num).join(', ');
+const tkBs = L => L.map(t=>'<span class="b q">'+esc(t.num)+'</span>').join(' ');
 const refLabel = e => { const r = res(e); return r.sj ? sLabel(r.sj) : (r.j ? jLabel(r.j) : '(sans jalon)'); };
 const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
 
@@ -916,7 +924,7 @@ function pHome(m){
        : '<div class="empty">Aucune saisie. Commencez par créer les jalons.</div>')+'</div></div>'+
    '<div class="card w5"><div class="ch"><h3>'+ic('ticket')+'Tickets ouverts</h3><span class="m">'+tko.length+'</span></div><div class="todo">'+
      (tko.length ? tko.map(x=>'<div class="ti" data-tk="'+x.id+'"><div><div class="t1">'+esc(x.num)+' · '+esc(x.titre||'')+'</div><div class="t2">'+(x.ouvert?'ouvert depuis '+Math.round((pd(t)-pd(x.ouvert))/864e5)+' j':'')+
-       (x.echanges.length?' · '+x.echanges.length+' échange'+(x.echanges.length>1?'s':''):'')+'</div></div><div class="x">'+critB(x.criticite)+' <span class="dur">'+hm(minOf(e=>res(e).tk===x))+'</span></div></div>').join('')
+       (x.echanges.length?' · '+x.echanges.length+' échange'+(x.echanges.length>1?'s':''):'')+'</div></div><div class="x">'+critB(x.criticite)+' <span class="dur">'+hm(minOf(e=>res(e).tks.includes(x)))+'</span></div></div>').join('')
        : '<div class="empty">Aucun ticket ouvert.</div>')+'</div></div></div>';
   m.querySelectorAll('[data-day]').forEach(x=>x.onclick = ()=>{ draft = Object.assign(newDraft(), {date:x.dataset.day}); go('saisie'); });
   /* agenda mensuel : semaines du lundi au dimanche */
@@ -968,7 +976,7 @@ function pSaisie(m){
      '<div class="resolved" id="fRes"></div>'+
      '<div class="rowlab" id="fFavs"></div><div class="rowlab" id="fRec"></div>'+
      '<div class="frow" style="margin-top:10px"><div style="flex:1;min-width:150px"><label class="f">Lieu</label><select id="fLieu">'+lopts('lieux', f.lieuId, '(par défaut)')+'</select></div>'+
-       '<div style="flex:1;min-width:170px" id="fTkW"><label class="f">Ticket (si autre que celui du sous-jalon) <a href="#" id="fTkNew" style="font-weight:400">+ nouveau ticket</a></label><select id="fTk">'+tkOpts(f.ticketId)+'</select></div>'+
+       '<div style="flex:1;min-width:170px" id="fTkW"><label class="f">Ticket (si autre que ceux du sous-jalon) <a href="#" id="fTkNew" style="font-weight:400">+ nouveau ticket</a></label><select id="fTk">'+tkOpts(f.ticketId)+'</select></div>'+
        '<div style="flex:1;min-width:150px" id="fAttW" class="hl"><label class="f">En attente de</label><select id="fAtt">'+lopts('intervenants', f.attenteId, '—')+'</select></div></div>'+
      '<div style="margin-top:10px"><label class="f">Intervenants</label><div class="chips" id="fInt"></div></div>'+
    '</div></div>'+
@@ -990,7 +998,7 @@ function pSaisie(m){
     if(!f.ref){ el.innerHTML = '<span class="hint">Le projet, le thème, le jalon, le ticket et le COPIL se déduisent du sous-jalon choisi.</span>'; return; }
     const r = res(f);
     el.innerHTML = (r.pj ? '<span class="b">'+esc(r.pj.nom)+'</span>' : '')+(r.th ? '<span class="b pr">'+esc(r.th.nom)+'</span>' : '')+
-      (r.sj && r.j ? '<span class="b">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+(r.tk ? '<span class="b q">'+ic('ticket')+' '+esc(r.tk.num)+'</span>' : '')+
+      (r.sj && r.j ? '<span class="b">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+r.tks.map(t=>'<span class="b q">'+ic('ticket')+' '+esc(t.num)+'</span>').join('')+
       (r.cp ? '<span class="b in">'+esc(r.cp.code)+'</span>' : '');
   }
   /* favoris et derniers utilisés : un clic sélectionne */
@@ -1066,7 +1074,7 @@ function pSaisie(m){
     $('dTot').innerHTML = '<span class="dur">'+hm(tot(L))+'</span> ce jour · '+hm(wkMin)+' cette semaine';
     $('dList').innerHTML = L.length ? '<table><thead><tr><th>Horaire</th><th class="n">Durée</th><th>Jalon / sous-jalon</th><th>Thème</th><th>Type</th><th>Mode</th><th>Commentaire</th><th>Lieu</th><th>Intervenants</th><th></th></tr></thead><tbody>'+
       L.map(e=>{ const r = res(e); return '<tr class="'+(isBlq(e)?'blq':'')+'"><td class="mono">'+(e.debut?esc(e.debut)+(e.fin?'–'+esc(e.fin):''):'—')+'</td><td class="n dur">'+hm(e.duree)+'</td>'+
-        '<td>'+esc(refLabel(e))+(r.tk?' <span class="b q">'+esc(r.tk.num)+'</span>':'')+'</td><td>'+esc(r.th?r.th.nom:'')+'</td><td>'+typeB(e.type)+'</td><td>'+esc(modeTxt(e))+(e.envId?'<div class="hint">'+esc(envTxt(e))+'</div>':'')+'</td><td class="cm">'+esc(e.commentaire)+pvB(e)+'</td>'+
+        '<td>'+esc(refLabel(e))+(r.tks.length?' '+tkBs(r.tks):'')+'</td><td>'+esc(r.th?r.th.nom:'')+'</td><td>'+typeB(e.type)+'</td><td>'+esc(modeTxt(e))+(e.envId?'<div class="hint">'+esc(envTxt(e))+'</div>':'')+'</td><td class="cm">'+esc(e.commentaire)+pvB(e)+'</td>'+
         '<td>'+esc(r.lieu?r.lieu.nom:'')+'</td><td>'+esc(intervTxt(r))+'</td>'+
         '<td class="act"><button class="btn ghost ic" data-ed="'+e.id+'" title="Modifier">'+ic('edit')+'</button><button class="btn ghost ic" data-dup="'+e.id+'" title="Reprendre aujourd\'hui (même jalon, même commentaire)">'+ic('copy')+'</button><button class="btn ghost ic dg" data-del="'+e.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }).join('')+
       '</tbody></table>' : '<div class="empty">Aucune activité saisie ce jour.</div>';
@@ -1100,7 +1108,7 @@ function filtered(){
     if(F.jalon && (!r.j || r.j.id!==F.jalon)) return false;
     if(F.interv && !r.intervs.some(x=>x.id===F.interv)) return false;
     if(F.lieu && (!r.lieu || r.lieu.id!==F.lieu)) return false;
-    if(F.ticket && (!r.tk || r.tk.id!==F.ticket)) return false;
+    if(F.ticket && !r.tks.some(t=>t.id===F.ticket)) return false;
     if(F.copil && (!r.cp || r.cp.id!==F.copil)) return false;
     if(q && !norm(e.commentaire+' '+refLabel(e)).includes(q)) return false;
     return true;
@@ -1151,7 +1159,7 @@ function pJournal(m){
         cell('ref', esc(refLabel(e)))+'<td>'+esc(r.th?r.th.nom:'')+'</td>'+
         cell('type', typeB(e.type)+(e.attenteId?'<div class="hint">attente : '+esc(attTxt(e))+'</div>':''))+cell('mode', esc(modeTxt(e)))+cell('env', esc(envTxt(e)))+
         cell('com', esc(e.commentaire)+pvB(e), 'cm')+cell('lieu', esc(r.lieu?r.lieu.nom:''))+cell('interv', esc(intervTxt(r)))+
-        cell('ticket', esc(r.tk?r.tk.num:''))+'<td>'+esc(r.cp?r.cp.code:'')+'</td>'+
+        cell('ticket', esc(tkNums(r.tks)))+'<td>'+esc(r.cp?r.cp.code:'')+'</td>'+
         '<td class="act"><button class="btn ghost ic" data-ed="'+e.id+'" title="Ouvrir dans la saisie">'+ic('edit')+'</button><button class="btn ghost ic dg" data-del="'+e.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }).join('')+
       '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+hdec(tt)+' h</td><td colspan="11"></td></tr></tfoot></table>'+(L.length>1500?'<div class="cfoot hint">Affichage limité aux 1 500 premières lignes ; l\'export Excel contient tout.</div>':'')
       : '<div class="empty">Aucune saisie ne correspond aux filtres.</div>';
@@ -1208,12 +1216,13 @@ function pJournal(m){
 }
 
 /* ================================================================ PAGE : analyses */
+const tkLabel = t => t.num+(t.titre?' · '+t.titre:'');
 const MODES = [
   ['projet','Projet', e=>{ const r = res(e); return r.pj ? r.pj.nom : 'Sans projet'; }],
   ['theme','Thème', e=>{ const r = res(e); return r.th ? r.th.nom : 'Sans thème'; }],
   ['jalon','Jalon', e=>{ const r = res(e); return r.j ? jLabel(r.j) : 'Sans jalon'; }],
   ['sj','Sous-jalon', e=>{ const r = res(e); return r.sj ? sLabel(r.sj) : (r.j ? jLabel(r.j)+' (niveau jalon)' : 'Sans jalon'); }],
-  ['ticket','Ticket', e=>{ const r = res(e); return r.tk ? r.tk.num+(r.tk.titre?' · '+r.tk.titre:'') : 'Sans ticket'; }],
+  ['ticket','Ticket', e=>{ const r = res(e); return r.tks.length ? r.tks.map(tkLabel) : 'Sans ticket'; }],
   ['copil','COPIL', e=>{ const r = res(e); return r.cp ? r.cp.code+(r.cp.date?' · '+fr(r.cp.date):'') : 'Sans COPIL'; }],
   ['interv','Intervenant', e=>{ const r = res(e); return r.intervs.length ? r.intervs.map(x=>x.nom) : 'Non précisé'; }],
   ['lieu','Lieu', e=>{ const r = res(e); return r.lieu ? r.lieu.nom : 'Non précisé'; }],
@@ -1237,8 +1246,9 @@ function pAnalyses(m){
     rows = sumBy(L, md[2]); if(MODE==='mois' || MODE==='semaine') rows.sort((a,b)=>b.k.localeCompare(a.k));
     const base = Math.max(1, tt), max = Math.max(1,...rows.map(r=>r.min));
     $('aT').innerHTML = ic('chart')+'Par '+(md[1]===md[1].toUpperCase()?md[1]:md[1].toLowerCase()); $('aM').innerHTML = fDesc()+' · '+L.length+' saisies · <span class="dur">'+hdec(tt)+' h</span>';
-    $('aN').textContent = MODE==='interv' ? 'Une activité à plusieurs intervenants compte en entier pour chacun : le total par intervenant peut dépasser le temps total.' : '';
-    $('aN').style.display = MODE==='interv' ? '' : 'none';
+    $('aN').textContent = MODE==='interv' ? 'Une activité à plusieurs intervenants compte en entier pour chacun : le total par intervenant peut dépasser le temps total.'
+      : MODE==='ticket' ? 'Une activité sans ticket propre, sur un sous-jalon lié à plusieurs tickets, compte en entier pour chacun : le total par ticket peut dépasser le temps total.' : '';
+    $('aN').style.display = MODE==='interv' || MODE==='ticket' ? '' : 'none';
     $('aL').innerHTML = rows.length ? '<table><thead><tr><th>'+md[1]+'</th><th class="n">Heures</th><th class="n">%</th><th style="width:22%"></th><th class="n">Saisies</th><th class="n">Blocages</th><th>Dernière</th></tr></thead><tbody>'+
       rows.map((r,i)=>'<tr class="clik" data-i="'+i+'"><td>'+esc(r.k)+'</td><td class="n dur">'+hdec(r.min)+'</td><td class="n">'+(tt?Math.round(r.min/base*100):0)+' %</td><td><div class="minibar"><span style="width:'+(r.min/max*100)+'%"></span></div></td>'+
         '<td class="n">'+r.n+'</td><td class="n">'+(r.blq?'<span class="b dg">'+r.blq+'</span>':'')+'</td><td>'+fr(r.last)+'</td></tr>').join('')+
@@ -1248,9 +1258,10 @@ function pAnalyses(m){
       drill(MODE, r.k, L.find(e=>{ const k = md[2](e); return Array.isArray(k) ? k.includes(r.k) : k===r.k; })); });
   }
   function drill(mode, key, e){ if(!e) return; const r = res(e);
-    const map = {theme:['theme',r.th], projet:['projet',r.pj], jalon:['jalon',r.j], lieu:['lieu',r.lieu], ticket:['ticket',r.tk], copil:['copil',r.cp]};
+    const map = {theme:['theme',r.th], projet:['projet',r.pj], jalon:['jalon',r.j], lieu:['lieu',r.lieu], copil:['copil',r.cp]};
     if(map[mode] && map[mode][1]) F[map[mode][0]] = map[mode][1].id;
     else if(mode==='interv'){ const x = r.intervs.find(y=>y.nom===key); if(x) F.interv = x.id; }
+    else if(mode==='ticket'){ const x = r.tks.find(t=>tkLabel(t)===key); if(x) F.ticket = x.id; }
     else if(mode==='type') F.type = e.type;
     else if(mode==='canal') F.mode = e.modeId||'';
     else if(mode==='env') F.env = e.envId||'';
@@ -1267,6 +1278,8 @@ function pAnalyses(m){
 /* ================================================================ PAGES : jalons, sous-jalons, tickets, COPIL */
 const stB = s => s ? '<span class="b '+(s==='Terminé'?'ok':s==='Bloqué'?'dg':s==='En cours'?'in':'')+'">'+esc(s)+'</span>' : '';
 const minOf = fn => tot(D.entrees.filter(fn));
+/* participants d'un COPIL : intervenants du référentiel, puis autres participants saisis librement */
+const cpPres = c => (c.intervIds||[]).map(id=>lname('intervenants',id)).filter(Boolean).concat((c.autres||'').split(',').map(x=>x.trim()).filter(Boolean)).join(', ');
 const RDEF = {
   jalons:{t:'Jalons', one:'jalon', icon:'flag', arr:()=>D.jalons, key:'code', fields:[
     ['code','Code','text',0,'facultatif, ex. PHA-01'],['libelle','Libellé','text',1],['projetId','Projet','list:projets',1],['themeId','Thème','theme',1],
@@ -1275,10 +1288,10 @@ const RDEF = {
       ['Sous-jalons',x=>D.sj.filter(s=>s.jalonId===x.id).length,'n'],['Statut',x=>stB(x.statut)],['Échéance',x=>fr(x.echeance)],['Heures',x=>hdec(minOf(e=>res(e).j===x)),'n']],
     used:x=>D.sj.some(s=>s.jalonId===x.id) || D.entrees.some(e=>e.ref==='J:'+x.id)},
   sj:{t:'Sous-jalons', one:'sous-jalon', icon:'tree', arr:()=>D.sj, key:'code', fields:[
-    ['code','Code','text',0,'facultatif, ex. PHA-01.2'],['libelle','Libellé','text',1],['jalonId','Jalon parent','jalon',1],['ticketId','Ticket','ticket'],
+    ['code','Code','text',0,'facultatif, ex. PHA-01.2'],['libelle','Libellé','text',1],['jalonId','Jalon parent','jalon',1],['ticketIds','Tickets','tickets'],
     ['copilId','COPIL','copil'],['statut','Statut','sel:STATUTS'],['echeance','Échéance','date'],['note','Note','textarea']],
     cols:[['',x=>favBtn('S:'+x.id)],['Code',x=>'<b>'+esc(x.code)+'</b>'],['Libellé',x=>esc(x.libelle)],['Jalon',x=>esc(jLabel(byId(D.jalons,x.jalonId)))],
-      ['Ticket',x=>{ const t = byId(D.tickets,x.ticketId); return t?'<span class="b q">'+esc(t.num)+'</span>':''; }],['COPIL',x=>{ const c = byId(D.copils,x.copilId); return c?esc(c.code):''; }],
+      ['Tickets',x=>tkBs(sjTks(x))],['COPIL',x=>{ const c = byId(D.copils,x.copilId); return c?esc(c.code):''; }],
       ['Statut',x=>stB(x.statut)],['Échéance',x=>fr(x.echeance)],['Heures',x=>hdec(minOf(e=>res(e).sj===x)),'n']],
     used:x=>D.entrees.some(e=>e.ref==='S:'+x.id)},
   tickets:{t:'Tickets', one:'ticket', icon:'ticket', arr:()=>D.tickets, key:'num', fields:[
@@ -1288,11 +1301,12 @@ const RDEF = {
       ['Statut',x=>'<span class="b '+(/Résolu|Clos/.test(x.statut||'')?'ok':'q')+'">'+esc(x.statut||'Ouvert')+'</span>'],['Délai',x=>x.ouvert?Math.round(((x.clos?pd(x.clos):pd(today()))-pd(x.ouvert))/864e5)+' j':'','n'],
       ['Échanges',x=>x.echanges.length ? x.echanges.length+' · dernier '+fr(x.echanges.map(y=>y.date).sort().pop()) : ''],
       ['Lien',x=>/^https?:\/\//i.test(x.lien||'') ? '<a href="'+esc(x.lien)+'" target="_blank" rel="noopener noreferrer" data-stop>'+ic('link')+'</a>' : esc(x.lien||'')],
-      ['Heures',x=>hdec(minOf(e=>res(e).tk===x)),'n']],
-    used:x=>D.sj.some(s=>s.ticketId===x.id) || D.entrees.some(e=>e.ticketId===x.id)},
+      ['Heures',x=>hdec(minOf(e=>res(e).tks.includes(x))),'n']],
+    used:x=>D.sj.some(s=>(s.ticketIds||[]).includes(x.id)) || D.entrees.some(e=>e.ticketId===x.id)},
   copils:{t:'COPIL', one:'COPIL', icon:'users', arr:()=>D.copils, key:'code', fields:[
-    ['code','Code','text',1,'ex. COPIL-2027-01'],['date','Date','date'],['instance','Instance','text',0,'COPIL local, COPIL GHT…'],['objet','Objet / décisions','textarea']],
-    cols:[['Code',x=>'<b>'+esc(x.code)+'</b>'],['Date',x=>fr(x.date)],['Instance',x=>esc(x.instance)],['Objet / décisions',x=>'<span class="cm" style="display:block">'+esc(x.objet)+'</span>'],
+    ['code','Code','text',1,'ex. COPIL-2027-01'],['date','Date','date'],['instance','Instance','text',0,'COPIL local, COPIL GHT…'],
+    ['intervIds','Intervenants présents','intervs'],['autres','Autres participants','text',0,'personnes hors projet, séparées par des virgules'],['objet','Objet / décisions','textarea']],
+    cols:[['Code',x=>'<b>'+esc(x.code)+'</b>'],['Date',x=>fr(x.date)],['Instance',x=>esc(x.instance)],['Présents',x=>esc(cpPres(x))],['Objet / décisions',x=>'<span class="cm" style="display:block">'+esc(x.objet)+'</span>'],
       ['Sous-jalons',x=>D.sj.filter(s=>s.copilId===x.id).map(s=>esc(s.code)).join(', ')],['Heures',x=>hdec(minOf(e=>res(e).cp===x)),'n']],
     used:x=>D.sj.some(s=>s.copilId===x.id)}
 };
@@ -1334,14 +1348,16 @@ function refForm(tab, x, preset, done){
     else if(t==='theme') inp = '<select id="r_'+k+'"></select>';
     else if(t==='jalon') inp = '<select id="r_'+k+'">'+opt('','—',val)+D.jalons.slice().sort(cmpCode).map(j=>opt(j.id,jLabel(j),val)).join('')+'</select>';
     else if(t==='ticket') inp = '<select id="r_'+k+'">'+tkOpts(val)+'</select>';
+    else if(t==='intervs'){ if(!Array.isArray(v[k])) v[k] = []; return '<div class="full">'+lab+'<div class="chips" id="r_'+k+'"></div></div>'; }
+    else if(t==='tickets'){ if(!Array.isArray(v[k])) v[k] = []; return '<div class="full">'+lab+'<div class="chips" id="r_'+k+'_l"></div><select id="r_'+k+'" style="margin-top:6px"></select></div>'; }
     else if(t==='copil') inp = '<select id="r_'+k+'">'+opt('','—',val)+D.copils.map(c=>opt(c.id,c.code+(c.date?' · '+fr(c.date):''),val)).join('')+'</select>';
     else inp = '<input type="text" id="r_'+k+'" value="'+esc(val)+'" placeholder="'+esc(ph||'')+'"'+(k==='instance'?' list="r_inst"':'')+'>'+
       (k==='instance' ? '<datalist id="r_inst">'+[...new Set(['COPIL local','COPIL GHT'].concat(D.copils.map(c=>c.instance).filter(Boolean)))].map(i=>'<option value="'+esc(i)+'">').join('')+'</datalist>' : '');
     return '<div>'+lab+inp+'</div>'; };
-  const extra = tab==='sj' && n ? '<div class="full hint">Le ticket et le COPIL rattachés ici sont repris automatiquement dans chaque saisie de ce sous-jalon.</div>' : '';
+  const extra = tab==='sj' && n ? '<div class="full hint">Les tickets et le COPIL rattachés ici sont repris automatiquement dans chaque saisie de ce sous-jalon (sauf ticket précisé dans la saisie).</div>' : '';
   modal((n?'Nouveau ':'Modifier le ')+R.one, '<div class="fgrid">'+R.fields.map(field).join('')+extra+'</div>', ['* obligatoire', [n?'Ajouter':'Enregistrer', ()=>{
-    const o = {}; R.fields.forEach(f=>{ if(f[2]==='echanges'){ o.echanges = v.echanges; return; } const e = $('r_'+f[0]); o[f[0]] = e ? e.value.trim() : ''; });
-    const miss = R.fields.filter(f=>f[3] && !o[f[0]]).map(f=>f[1]); if(miss.length){ toast('À compléter : '+miss.join(', '), true); return false; }
+    const o = {}; R.fields.forEach(f=>{ if(f[2]==='echanges'){ o.echanges = v.echanges; return; } if(f[2]==='tickets' || f[2]==='intervs'){ o[f[0]] = v[f[0]].slice(); return; } const e = $('r_'+f[0]); o[f[0]] = e ? e.value.trim() : ''; });
+    const miss = R.fields.filter(f=>f[3] && !(Array.isArray(o[f[0]]) ? o[f[0]].length : o[f[0]])).map(f=>f[1]); if(miss.length){ toast('À compléter : '+miss.join(', '), true); return false; }
     const kv = String(o[R.key]||'').toLowerCase();
     if(kv && R.arr().some(y=>y!==x && String(y[R.key]||'').toLowerCase()===kv)){ toast('Ce '+(R.key==='code'?'code':'numéro')+' existe déjà.', true); return false; }
     if(n){ const y = Object.assign({id:uid()}, o); R.arr().push(y); if(done) done(y); } else Object.assign(x, o);
@@ -1352,6 +1368,21 @@ function refForm(tab, x, preset, done){
       const L = themesOf(pid); if(cur && !L.some(t=>t.id===cur)){ const t = byId(D.listes.themes,cur); if(t && !pid) L.push(t); }
       $('r_themeId').innerHTML = opt('','—',cur)+L.map(t=>opt(t.id,t.nom,cur)).join(''); };
     $('r_projetId').onchange = fill; fill(); }
+  /* COPIL : intervenants présents (un clic coche ou décoche) */
+  if(tab==='copils' && $('r_intervIds')){ const ids = v.intervIds, draw = ()=>{
+      $('r_intervIds').innerHTML = D.listes.intervenants.filter(x=>!x.off || ids.includes(x.id)).map(x=>'<span class="chip'+(ids.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('') || '<span class="hint">Aucun intervenant dans le référentiel.</span>';
+      $('r_intervIds').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const i = ids.indexOf(c.dataset.iv); if(i>=0) ids.splice(i,1); else ids.push(c.dataset.iv); draw(); }); };
+    draw(); }
+  /* sous-jalon : tickets liés (ajout par la liste, retrait par la croix) */
+  if($('r_ticketIds')){ const ids = v.ticketIds, draw = ()=>{
+      $('r_ticketIds_l').innerHTML = ids.length ? ids.map(id=>{ const t = byId(D.tickets,id); return t ? '<span class="chip on" style="max-width:none" title="'+esc(t.titre||'')+'"><span style="max-width:300px;overflow:hidden;text-overflow:ellipsis">'+esc(t.num)+(t.titre?' · '+esc(t.titre):'')+'</span>'+
+        '<button class="btn ghost ic dg sm" data-tkx="'+id+'" title="Retirer ce ticket">'+ic('x')+'</button></span>' : ''; }).join('') : '<span class="hint">Aucun ticket lié.</span>';
+      $('r_ticketIds').innerHTML = opt('','+ Lier un ticket…','')+D.tickets.slice().sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}))
+        .filter(t=>t.statut!=='Clos' && !ids.includes(t.id)).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), '')).join('');
+      $('r_ticketIds_l').querySelectorAll('[data-tkx]').forEach(b=>b.onclick = ev=>{ ev.preventDefault(); ids.splice(ids.indexOf(b.dataset.tkx),1); draw(); });
+      };
+    $('r_ticketIds').onchange = e=>{ if(e.target.value && !ids.includes(e.target.value)) ids.push(e.target.value); draw(); };
+    draw(); }
   /* ticket : échanges datés */
   if($('r_exl')){ const draw = ()=>{ $('r_exl').innerHTML = v.echanges.length ? v.echanges.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>
       '<div class="ex"><span>'+fr(e.date)+'</span><span class="v">'+esc(e.texte)+'</span><button class="btn ghost ic dg" data-exd="'+e.id+'" title="Retirer">'+ic('x')+'</button></div>').join('') : '<div class="hint">Aucun échange.</div>';
@@ -1367,7 +1398,7 @@ function pJalons(m){
   m.innerHTML = head('Pilotage', 'Jalons et sous-jalons', '<button class="btn pr" id="jAdd">'+ic('plus')+' Ajouter un jalon</button>')+
     '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…"><label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHide" checked style="width:auto"> Masquer les terminés</label><span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier · '+ic('plus')+' ajoute un sous-jalon au jalon · '+
     'l\'étoile ajoute aux favoris de la saisie (un jalon qui a des sous-jalons ne se saisit pas directement).</span></div><div class="card"><div class="scroll" id="rT"></div></div>';
-  const tkC = x => { const t = byId(D.tickets,x.ticketId); return t ? '<span class="b q">'+esc(t.num)+'</span>' : ''; };
+  const tkC = x => tkBs(sjTks(x));
   const cpC = x => { const c = byId(D.copils,x.copilId); return c ? esc(c.code) : ''; };
   function draw(){
     const mt = x => !q || norm(JSON.stringify(x)).includes(q);
@@ -1385,7 +1416,7 @@ function pJalons(m){
       show.forEach(s=>{ h += sjRow(s); });
     });
     if(orphans.filter(mt).length) h += '<tr class="jrow"><td></td><td></td><td colspan="9"><b>Sous-jalons sans jalon</b></td></tr>'+orphans.filter(mt).map(sjRow).join('');
-    $('rT').innerHTML = h ? '<table><thead><tr><th></th><th>Code</th><th>Libellé</th><th>Projet</th><th>Thème</th><th>Ticket</th><th>COPIL</th><th>Statut</th><th>Échéance</th><th class="n">Heures</th><th></th></tr></thead><tbody>'+h+'</tbody></table>'
+    $('rT').innerHTML = h ? '<table><thead><tr><th></th><th>Code</th><th>Libellé</th><th>Projet</th><th>Thème</th><th>Tickets</th><th>COPIL</th><th>Statut</th><th>Échéance</th><th class="n">Heures</th><th></th></tr></thead><tbody>'+h+'</tbody></table>'
       : '<div class="empty">Aucun jalon.</div>';
     $('rT').querySelectorAll('[data-fav]').forEach(b=>b.onclick = ev=>{ ev.stopPropagation(); toggleFav(b.dataset.fav); draw(); });
     $('rT').querySelectorAll('[data-addsj]').forEach(b=>b.onclick = ev=>{ ev.stopPropagation(); refForm('sj', null, {jalonId:b.dataset.addsj}); });
@@ -1420,7 +1451,7 @@ function pRef(m){
       '</tbody></table></div><div class="cfoot"><input type="text" placeholder="Ajouter…" data-add="'+k+'"></div></div>').join('')+'</div>';
   const used = (k,id) => ({themes:()=>D.jalons.some(j=>j.themeId===id), projets:()=>D.jalons.some(j=>j.projetId===id),
     lieux:()=>D.entrees.some(e=>e.lieuId===id)||D.defauts.lieu===id,
-    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.defauts.intervenant===id,
+    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.defauts.intervenant===id,
     types:()=>id===TY_BLQ||D.entrees.some(e=>e.type===id)||D.defauts.type===id,
     modes:()=>D.entrees.some(e=>e.modeId===id)||D.defauts.mode===id,
     envs:()=>D.entrees.some(e=>e.envId===id)})[k]();
@@ -1566,7 +1597,7 @@ function sheetJournal(L, name){
   return {name, head:true, widths:[11,7,7,9,14,40,16,26,18,30,12,16,14,50,18,26,18,12,16,10,10],
     rows:[['Date','Début','Fin','Heures','Code','Jalon / sous-jalon','Code jalon','Jalon','Projet','Thème','Type','Mode de contact','Environnement','Commentaire','Lieu','Intervenants','En attente de','Ticket','COPIL','Mois','Semaine']]
       .concat(L.map(e=>{ const r = res(e); return [xdate(e.date), e.debut||'', e.fin||'', xnum(e.duree), r.sj?r.sj.code:(r.j?r.j.code||'':''), refLabel(e), r.j?r.j.code||'':'', r.j?r.j.libelle:'',
-        r.pj?r.pj.nom:'', r.th?r.th.nom:'', lname('types',e.type), modeTxt(e), envTxt(e), e.commentaire||'', r.lieu?r.lieu.nom:'', intervTxt(r), attTxt(e), r.tk?r.tk.num:'', r.cp?r.cp.code:'', e.date.slice(0,7), isoWeek(e.date)]; }))};
+        r.pj?r.pj.nom:'', r.th?r.th.nom:'', lname('types',e.type), modeTxt(e), envTxt(e), e.commentaire||'', r.lieu?r.lieu.nom:'', intervTxt(r), attTxt(e), tkNums(r.tks), r.cp?r.cp.code:'', e.date.slice(0,7), isoWeek(e.date)]; }))};
 }
 function sheetMode(md){
   const L = filtered(), tt = tot(L), rows = sumBy(L, md[2]);
@@ -1583,17 +1614,17 @@ function exportAll(){
   Object.keys(RDEF).forEach(k=>{ const R = RDEF[k];
     S.push({name:R.t, head:true, rows:[R.fields.map(f=>f[1]).concat(['Heures'])].concat(R.arr().map(x=>R.fields.map(f=>{ const v = x[f[0]];
       if(f[2]==='date') return xdate(v); if(f[2].startsWith('list:')) return lname(f[2].slice(5),v); if(f[2]==='theme') return lname('themes',v);
-      if(f[2]==='jalon') return jLabel(byId(D.jalons,v)); if(f[2]==='ticket'){ const t = byId(D.tickets,v); return t?t.num:''; }
+      if(f[2]==='jalon') return jLabel(byId(D.jalons,v)); if(f[2]==='ticket'){ const t = byId(D.tickets,v); return t?t.num:''; } if(f[2]==='intervs') return (v||[]).map(id=>lname('intervenants',id)).filter(Boolean).join(', '); if(f[2]==='tickets') return tkNums((v||[]).map(id=>byId(D.tickets,id)).filter(Boolean));
       if(f[2]==='copil'){ const c = byId(D.copils,v); return c?c.code:''; }
       if(f[2]==='echanges') return (v||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>fr(e.date)+' : '+e.texte).join('\n');
-      return v||''; }).concat([xnum(minOf(e=>{ const r = res(e); return ({jalons:r.j,sj:r.sj,tickets:r.tk,copils:r.cp})[k]===x; }))])))}); });
+      return v||''; }).concat([xnum(minOf(e=>{ const r = res(e); return k==='tickets' ? r.tks.includes(x) : ({jalons:r.j,sj:r.sj,copils:r.cp})[k]===x; }))])))}); });
   S.push({name:'Thèmes et projets', head:true, widths:[40,50], rows:[['Thème','Projets associés']].concat(D.listes.themes.map(t=>[t.nom, t.projets.map(p=>lname('projets',p)).join(', ') || '(tous)']))});
   download(xlsxFrom(S), 'suivi-projets-export-'+today()+'.xlsx');
 }
 $('xlsAll').onclick = ()=>{ if(D) exportAll(); };
 $('saveBtn').onclick = ()=>{ if(D) save(); };
 
-window.APP = {_openDir:openDir, applyUi, start, blank, get D(){ return D; }, go, parseDur, check};
+window.APP = {_openDir:openDir, applyUi, start, blank, get D(){ return D; }, go, parseDur, check, res};
 boot(); chronoTick();
 })();
 </script>
