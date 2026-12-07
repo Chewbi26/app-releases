@@ -178,6 +178,9 @@ td.act .btn{opacity:0;transition:opacity .12s}
 tbody tr:hover td.act .btn,td.act .btn:focus{opacity:1}
 @media (hover:none){td.act .btn{opacity:1}}
 td.cm{max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pv{margin-top:4px;white-space:normal}
+.pv .btn{font-size:11.5px;padding:2px 8px}
+.pvt{margin-top:4px;padding:6px 8px;border:1px dashed var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 td.ied{cursor:text}
 td.ied:hover{background:var(--line2)}
 td.nw{white-space:nowrap}
@@ -316,7 +319,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.9';
+const APP_VERSION = '1.0.10';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 3, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -327,6 +330,7 @@ const fsOK = typeof window.showDirectoryPicker === 'function';
 const IC = {
   home:'<path d="M5 12h-2l9-9l9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M10 21v-5h4v5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
   list:'<path d="M9 6h11M9 12h11M9 18h11M5 6v.01M5 12v.01M5 18v.01"/>',
   chart:'<path d="M3 3v18h18"/><path d="M7 15v2M11 11v6M15 7v10M19 13v4"/>',
@@ -774,6 +778,10 @@ function setMyDef(k, v){
   try{ localStorage.setItem(MYDEF_KEY, JSON.stringify(a)); }catch(e){ toast('Valeur personnelle non mémorisée : stockage du navigateur indisponible.', true); }
 }
 const envTxt = e => lname('envs', e.envId);
+/* commentaire privé : affiché seulement dans l'application, masqué par défaut ; jamais exporté ni analysé */
+const pvB = e => e.prive ? '<div class="pv"><button class="btn ghost sm" data-pv title="Afficher ou masquer le commentaire privé">'+ic('lock')+' Commentaire privé</button><div class="pvt" hidden>'+esc(e.prive)+'</div></div>' : '';
+document.addEventListener('click', ev=>{ const b = ev.target.closest && ev.target.closest('[data-pv]'); if(!b) return;
+  ev.stopPropagation(); ev.preventDefault(); const t = b.nextElementSibling; t.hidden = !t.hidden; }, true);
 const critB = c => c ? '<span class="b '+(c==='Bloquante'?'dg':c==='Haute'?'q':c==='Moyenne'?'in':'')+'">'+esc(c)+'</span>' : '';
 const tkOpts = sel => opt('','—',sel)+D.tickets.slice().sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}))
   .filter(t=>t.statut!=='Clos' || t.id===sel).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), sel)).join('');
@@ -933,7 +941,7 @@ function pHome(m){
 }
 
 /* ================================================================ PAGE : saisie du jour */
-function newDraft(){ return {id:null, date:today(), debut:'', fin:'', duree:'', ref:'', type:defOf('type')||TY_DEF, modeId:defOf('mode'), commentaire:'',
+function newDraft(){ return {id:null, date:today(), debut:'', fin:'', duree:'', ref:'', type:defOf('type')||TY_DEF, modeId:defOf('mode'), commentaire:'', prive:'',
   lieuId:defOf('lieu'), intervIds:defOf('intervenant') ? [defOf('intervenant')] : [], ticketId:'', attenteId:'', envId:''}; }
 const refExists = v => selectable(v);
 function recentRefs(){ const s = []; D.entrees.slice().sort((a,b)=>((b.maj||'')+b.date).localeCompare((a.maj||'')+a.date)).forEach(e=>{
@@ -964,7 +972,10 @@ function pSaisie(m){
        '<div style="flex:1;min-width:150px" id="fAttW" class="hl"><label class="f">En attente de</label><select id="fAtt">'+lopts('intervenants', f.attenteId, '—')+'</select></div></div>'+
      '<div style="margin-top:10px"><label class="f">Intervenants</label><div class="chips" id="fInt"></div></div>'+
    '</div></div>'+
-   '<div style="padding:0 16px 12px"><label class="f">Commentaire</label><textarea id="fCom" rows="6">'+esc(f.commentaire)+'</textarea></div>'+
+   '<div style="padding:0 16px 12px"><label class="f">Commentaire</label><textarea id="fCom" rows="6">'+esc(f.commentaire)+'</textarea>'+
+     '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer;margin-top:8px"><input type="checkbox" id="fPrivOn" style="width:auto">'+ic('lock')+' Commentaire privé'+
+       '<span id="fPrivH">'+(f.prive?' · renseigné, masqué : cochez pour l\'afficher':'')+'</span></label>'+
+     '<div id="fPrivW" style="display:none;margin-top:6px"><textarea id="fPriv" rows="3" placeholder="Visible seulement dans l\'application : ni export Excel, ni analyses, ni recherche du Journal.">'+esc(f.prive||'')+'</textarea></div></div>'+
    '<div class="cfoot"><button class="btn pr" id="fSave">'+ic('save')+(f.id?' Mettre à jour':' Enregistrer l\'activité')+'</button>'+
      (f.id ? '<button class="btn" id="fCancel">Annuler la modification</button>' : '<button class="btn ghost" id="fClear">Vider</button>')+
      '<span class="hint" style="margin-left:auto" id="fErr"></span></div></div>'+
@@ -1020,6 +1031,8 @@ function pSaisie(m){
   $('fAtt').onchange = e=>f.attenteId = e.target.value;
   $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, null, t=>{ f.ticketId = t.id; }); };
   $('fTk').onchange = e=>f.ticketId = e.target.value; $('fCom').oninput = e=>f.commentaire = e.target.value;
+  $('fPrivOn').onchange = e=>{ $('fPrivW').style.display = e.target.checked ? '' : 'none'; $('fPrivH').style.display = e.target.checked ? 'none' : ''; if(e.target.checked) $('fPriv').focus(); };
+  $('fPriv').oninput = e=>f.prive = e.target.value;
   const setDate = d => { f.date = d; if(!f.id){ f.debut = D.entrees.filter(e=>e.date===d && e.fin).map(e=>e.fin).sort().pop() || ''; f.fin = ''; } go('saisie'); };
   $('fDate').onchange = e=>{ if(e.target.value) setDate(e.target.value); };
   $('dPrev').onclick = ()=>setDate(addDays(f.date,-1)); $('dNext').onclick = ()=>setDate(addDays(f.date,1)); $('dToday').onclick = ()=>setDate(today());
@@ -1041,7 +1054,7 @@ function pSaisie(m){
     if(err.length){ $('fErr').innerHTML = '<span style="color:var(--dang)">À compléter : '+err.join(', ')+'.</span>'; return; }
     if(d > 14*60){ $('fErr').innerHTML = '<span style="color:var(--dang)">Durée supérieure à 14 h : vérifiez.</span>'; return; }
     const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:f.envId||'', attenteId:needLink(f.type) ? f.attenteId||'' : '',
-      commentaire:(f.commentaire||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketId:f.ticketId||'', maj:new Date().toISOString()};
+      commentaire:(f.commentaire||'').trim(), prive:(f.prive||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketId:f.ticketId||'', maj:new Date().toISOString()};
     const i = D.entrees.findIndex(e=>e.id===rec.id);
     if(i>=0) D.entrees[i] = Object.assign(D.entrees[i], rec); else { rec.cree = rec.maj; D.entrees.push(rec); }
     touch(); toast(i>=0 ? 'Activité mise à jour.' : 'Activité enregistrée : '+hm(d)+'.');
@@ -1053,7 +1066,7 @@ function pSaisie(m){
     $('dTot').innerHTML = '<span class="dur">'+hm(tot(L))+'</span> ce jour · '+hm(wkMin)+' cette semaine';
     $('dList').innerHTML = L.length ? '<table><thead><tr><th>Horaire</th><th class="n">Durée</th><th>Jalon / sous-jalon</th><th>Thème</th><th>Type</th><th>Mode</th><th>Commentaire</th><th>Lieu</th><th>Intervenants</th><th></th></tr></thead><tbody>'+
       L.map(e=>{ const r = res(e); return '<tr class="'+(isBlq(e)?'blq':'')+'"><td class="mono">'+(e.debut?esc(e.debut)+(e.fin?'–'+esc(e.fin):''):'—')+'</td><td class="n dur">'+hm(e.duree)+'</td>'+
-        '<td>'+esc(refLabel(e))+(r.tk?' <span class="b q">'+esc(r.tk.num)+'</span>':'')+'</td><td>'+esc(r.th?r.th.nom:'')+'</td><td>'+typeB(e.type)+'</td><td>'+esc(modeTxt(e))+(e.envId?'<div class="hint">'+esc(envTxt(e))+'</div>':'')+'</td><td class="cm">'+esc(e.commentaire)+'</td>'+
+        '<td>'+esc(refLabel(e))+(r.tk?' <span class="b q">'+esc(r.tk.num)+'</span>':'')+'</td><td>'+esc(r.th?r.th.nom:'')+'</td><td>'+typeB(e.type)+'</td><td>'+esc(modeTxt(e))+(e.envId?'<div class="hint">'+esc(envTxt(e))+'</div>':'')+'</td><td class="cm">'+esc(e.commentaire)+pvB(e)+'</td>'+
         '<td>'+esc(r.lieu?r.lieu.nom:'')+'</td><td>'+esc(intervTxt(r))+'</td>'+
         '<td class="act"><button class="btn ghost ic" data-ed="'+e.id+'" title="Modifier">'+ic('edit')+'</button><button class="btn ghost ic" data-dup="'+e.id+'" title="Reprendre aujourd\'hui (même jalon, même commentaire)">'+ic('copy')+'</button><button class="btn ghost ic dg" data-del="'+e.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }).join('')+
       '</tbody></table>' : '<div class="empty">Aucune activité saisie ce jour.</div>';
@@ -1068,7 +1081,7 @@ function pSaisie(m){
 }
 function edit(id){ const e = byId(D.entrees,id); if(!e) return;
   draft = {id:e.id, date:e.date, debut:e.debut||'', fin:e.fin||'', duree:fdur(e.duree), ref:e.ref, type:e.type, modeId:e.modeId||'', envId:e.envId||'', attenteId:e.attenteId||'',
-    commentaire:e.commentaire||'', lieuId:e.lieuId||'', intervIds:(e.intervIds||[]).slice(), ticketId:e.ticketId||''}; go('saisie'); }
+    commentaire:e.commentaire||'', prive:e.prive||'', lieuId:e.lieuId||'', intervIds:(e.intervIds||[]).slice(), ticketId:e.ticketId||''}; go('saisie'); }
 
 /* ================================================================ filtres (journal et analyses) */
 const fReset = () => ({du:addDays(today(),-30), au:today(), theme:'', projet:'', jalon:'', interv:'', lieu:'', type:'', mode:'', env:'', attente:'', ticket:'', copil:'', q:''});
@@ -1137,7 +1150,7 @@ function pJournal(m){
         cell('date', frl(e.date), 'nw')+cell('heure', e.debut?esc(e.debut)+(e.fin?'–'+esc(e.fin):''):'', 'mono nw')+cell('duree', hm(e.duree), 'n dur nw')+
         cell('ref', esc(refLabel(e)))+'<td>'+esc(r.th?r.th.nom:'')+'</td>'+
         cell('type', typeB(e.type)+(e.attenteId?'<div class="hint">attente : '+esc(attTxt(e))+'</div>':''))+cell('mode', esc(modeTxt(e)))+cell('env', esc(envTxt(e)))+
-        cell('com', esc(e.commentaire), 'cm')+cell('lieu', esc(r.lieu?r.lieu.nom:''))+cell('interv', esc(intervTxt(r)))+
+        cell('com', esc(e.commentaire)+pvB(e), 'cm')+cell('lieu', esc(r.lieu?r.lieu.nom:''))+cell('interv', esc(intervTxt(r)))+
         cell('ticket', esc(r.tk?r.tk.num:''))+'<td>'+esc(r.cp?r.cp.code:'')+'</td>'+
         '<td class="act"><button class="btn ghost ic" data-ed="'+e.id+'" title="Ouvrir dans la saisie">'+ic('edit')+'</button><button class="btn ghost ic dg" data-del="'+e.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }).join('')+
       '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+hdec(tt)+' h</td><td colspan="11"></td></tr></tfoot></table>'+(L.length>1500?'<div class="cfoot hint">Affichage limité aux 1 500 premières lignes ; l\'export Excel contient tout.</div>':'')
