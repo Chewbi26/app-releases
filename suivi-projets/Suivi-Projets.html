@@ -319,8 +319,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.15';
-const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 5, DFILE = 'suivi-projets.json';
+const APP_VERSION = '1.0.16';
+const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 6, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -416,21 +416,22 @@ function blank(){
         'Dossier médical','Courrier & documents','Résultats biologie / imagerie','Interopérabilité',
         'Habilitations & paramétrage transverse','Reprise de données / migration','Formation & accompagnement','Pilotage & COPIL'].map(n=>Object.assign(L(n),{projets:[]})),
       lieux:['Bureau S.I.','Télétravail','Pharmacie','Médecine','SMR','EHPAD','Radiologie','Bureau des entrées','Réunion GHT / extérieur'].map(L),
-      intervenants:['Chargé de projet DPI','RSI / RSSI','Pharmacien','Cadre de santé','IDE référent','Médecin référent','Éditeur'].map(n=>Object.assign(L(n), n==='Éditeur' ? {editeur:true} : {})),
+      intervenants:['Chargé de projet DPI','RSI / RSSI','Pharmacien','Cadre de santé','IDE référent','Médecin référent'].map(L),
+      editeurs:['Éditeur'].map(L),
       types:TYPES0.map(([id,nom])=>({id, nom})), modes:MODES0.map(L), envs:ENVS0.map(L)},
     defauts:{lieu:'', intervenant:'', type:TY_DEF, mode:''}, favoris:[],
     jalons:[], sj:[], tickets:[], copils:[], entrees:[]};
   o.defauts.lieu = o.listes.lieux[0].id; o.defauts.intervenant = o.listes.intervenants[0].id;
   return o;
 }
-/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2, 3 et 4 */
+/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2, 3, 4 et 5 */
 function check(o){
   if(!o || (o.format!==FORMAT && o.format!==OLD_FORMAT)) throw new Error('ce fichier n\'est pas un fichier de données de Suivi Projets.');
   if((+o.formatVersion||0) > DATA_FORMAT) throw new Error('fichier enregistré par une version plus récente de l\'application ('+(o.appVersion||'?')+').');
   const b = blank();
   ['ui','listes','defauts','favoris','jalons','sj','tickets','copils','entrees'].forEach(k=>{ if(o[k]==null) o[k] = k==='listes' ? {} : b[k]; });
   const v0 = +o.formatVersion||0;
-  ['projets','themes','lieux','intervenants','types','modes'].forEach(k=>{ if(!o.listes[k]) o.listes[k] = v0<3 && b.listes[k] && (k==='types'||k==='modes') ? b.listes[k] : []; });
+  ['projets','themes','lieux','intervenants','editeurs','types','modes'].forEach(k=>{ if(!o.listes[k]) o.listes[k] = v0<3 && b.listes[k] && (k==='types'||k==='modes') ? b.listes[k] : []; });
   if(!o.listes.envs) o.listes.envs = b.listes.envs;  /* environnements : ajoutés en 1.0.5 */
   if(o.defauts.type==null) o.defauts.type = TY_DEF;
   if(o.defauts.mode==null) o.defauts.mode = '';
@@ -458,10 +459,14 @@ function check(o){
   /* 1.0.13 : participants des COPIL (intervenants du référentiel et autres participants en clair) */
   o.copils.forEach(c=>{ if(!Array.isArray(c.intervIds)) c.intervIds = []; if(c.autres==null) c.autres = ''; });
   o.tickets.forEach(t=>{ if(t.titre==null){ t.titre = t.objet||''; delete t.objet; } if(!Array.isArray(t.echanges)) t.echanges = []; if(t.editeurId==null) t.editeurId = ''; });
-  /* structure 4 -> 5 : un éditeur est un intervenant marqué « éditeur » ; éditeur d'un projet et d'un ticket.
-     L'intervenant générique « Éditeur » est marqué : il suffit de le renommer (et d'ajouter les autres éditeurs). */
-  if(v0<5) o.listes.intervenants.forEach(x=>{ if(norm(x.nom)===norm('Éditeur')) x.editeur = true; });
-  o.listes.projets.forEach(p=>{ if(p.editeurId==null) p.editeurId = ''; });
+  /* structures 4 et 5 -> 6 : liste des éditeurs (listes.editeurs) ; éditeur d'un ticket (tickets[].editeurId).
+     Les intervenants marqués « éditeur » (structure 5) et l'intervenant générique « Éditeur » (structure 4) passent dans la liste des éditeurs
+     avec le même identifiant : saisies, COPIL et tickets qui les citent ne changent pas. Plus d'éditeur sur les projets. */
+  if(v0<6){ const I = o.listes.intervenants, mv = I.filter(x=>x.editeur || (v0<5 && norm(x.nom)===norm('Éditeur')));
+    mv.forEach(x=>{ delete x.editeur; if(!o.listes.editeurs.some(y=>y.id===x.id)) o.listes.editeurs.push(x); });
+    o.listes.intervenants = I.filter(x=>!mv.includes(x));
+    if(mv.some(x=>x.id===o.defauts.intervenant)) o.defauts.intervenant = '';
+    o.listes.projets.forEach(p=>{ delete p.editeurId; }); }
   o.format = FORMAT; o.formatVersion = DATA_FORMAT;
   return o;
 }
@@ -478,7 +483,7 @@ function res(e){
   const ids = (e.intervIds && e.intervIds.length) ? e.intervIds : (D.defauts.intervenant ? [D.defauts.intervenant] : []);
   return {sj, j, th: j ? byId(D.listes.themes, j.themeId) : null, pj: j ? byId(D.listes.projets, j.projetId) : null,
     tks: e.ticketId ? [byId(D.tickets, e.ticketId)].filter(Boolean) : (sj ? sjTks(sj) : []), cp: byId(D.copils, sj && sj.copilId),
-    lieu: byId(D.listes.lieux, e.lieuId || D.defauts.lieu), intervs: ids.map(id=>byId(D.listes.intervenants,id)).filter(Boolean)};
+    lieu: byId(D.listes.lieux, e.lieuId || D.defauts.lieu), intervs: ids.map(id=>byId(ivAll(),id)).filter(Boolean)};
 }
 /* tickets liés à un sous-jalon ; badges de tickets */
 const sjTks = s => (s.ticketIds||[]).map(id=>byId(D.tickets,id)).filter(Boolean);
@@ -776,12 +781,13 @@ const lopts = (k, sel, empty) => (empty!=null ? opt('',empty,sel) : '')+D.listes
 const sopts = (arr, sel, empty) => (empty!=null ? opt('',empty,sel) : '')+arr.map(x=>opt(x,x,sel)).join('');
 const typeB = t => '<span class="b '+(TY_CLS[t]||'')+'">'+esc(lname('types',t)||'—')+'</span>';
 const modeTxt = e => lname('modes', e.modeId);
-const attTxt = e => lname('intervenants', e.attenteId);
-/* éditeurs : intervenants marqués « éditeur » dans le référentiel */
-const edList = sel => D.listes.intervenants.filter(x=>x.editeur && (!x.off || x.id===sel));
-const edOpts = (sel, empty) => opt('', empty, sel)+edList(sel).map(x=>opt(x.id,x.nom,sel)).join('');
-/* éditeur proposé pour un nouveau ticket : celui du projet du jalon choisi */
-const edOfRef = ref => { const p = ref ? res({ref}).pj : null; return p && p.editeurId && byId(D.listes.intervenants,p.editeurId) ? p.editeurId : ''; };
+/* intervenants d'une activité ou d'un COPIL : intervenants du référentiel, puis éditeurs (liste à part, mêmes usages) */
+const ivAll = () => D.listes.intervenants.concat(D.listes.editeurs);
+const ivName = id => { const x = byId(ivAll(),id); return x ? x.nom : ''; };
+const ivOpts = (sel, empty) => opt('',empty,sel)+ivAll().filter(x=>!x.off || x.id===sel).map(x=>opt(x.id,x.nom,sel)).join('');
+const attTxt = e => ivName(e.attenteId);
+/* éditeur proposé pour un ticket créé depuis la saisie : l'éditeur attendu, sinon le premier éditeur parmi les intervenants */
+const edOfDraft = f => { const E = D.listes.editeurs; return byId(E,f.attenteId) ? f.attenteId : ((f.intervIds||[]).find(id=>byId(E,id)) || ''); };
 /* valeurs par défaut personnelles : localStorage du navigateur (« suivi-projets-defauts »), par fichier de données (ui.uid) ;
    sans valeur personnelle, la valeur commune du fichier (defauts) s'applique. Les saisies déjà faites ne changent pas. */
 const MYDEF_KEY = 'suivi-projets-defauts', DEF_L = {lieu:'lieux', intervenant:'intervenants', type:'types', mode:'modes'};
@@ -986,7 +992,7 @@ function pSaisie(m){
      '<div class="rowlab" id="fFavs"></div><div class="rowlab" id="fRec"></div>'+
      '<div class="frow" style="margin-top:10px"><div style="flex:1;min-width:150px"><label class="f">Lieu</label><select id="fLieu">'+lopts('lieux', f.lieuId, '(par défaut)')+'</select></div>'+
        '<div style="flex:1;min-width:170px" id="fTkW"><label class="f">Ticket (si autre que ceux du sous-jalon) <a href="#" id="fTkNew" style="font-weight:400">+ nouveau ticket</a></label><select id="fTk">'+tkOpts(f.ticketId)+'</select></div>'+
-       '<div style="flex:1;min-width:150px" id="fAttW" class="hl"><label class="f">En attente de</label><select id="fAtt">'+lopts('intervenants', f.attenteId, '—')+'</select></div></div>'+
+       '<div style="flex:1;min-width:150px" id="fAttW" class="hl"><label class="f">En attente de</label><select id="fAtt">'+ivOpts(f.attenteId, '—')+'</select></div></div>'+
      '<div style="margin-top:10px"><label class="f">Intervenants</label><div class="chips" id="fInt"></div></div>'+
    '</div></div>'+
    '<div style="padding:0 16px 12px"><label class="f">Commentaire</label><textarea id="fCom" rows="6">'+esc(f.commentaire)+'</textarea>'+
@@ -1022,7 +1028,7 @@ function pSaisie(m){
     m.querySelectorAll('#fFavs [data-r],#fRec [data-r]').forEach(c=>c.onclick = ()=>{ select(c.dataset.r); chips(); });
   }
   function intervs(){
-    const L = D.listes.intervenants.filter(x=>!x.off || f.intervIds.includes(x.id));
+    const L = ivAll().filter(x=>!x.off || f.intervIds.includes(x.id));
     $('fInt').innerHTML = L.map(x=>'<span class="chip'+(f.intervIds.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('');
     $('fInt').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const id = c.dataset.iv, i = f.intervIds.indexOf(id);
       if(i>=0) f.intervIds.splice(i,1); else f.intervIds.push(id); intervs(); });
@@ -1046,7 +1052,7 @@ function pSaisie(m){
   const links = () => { $('fTkW').classList.toggle('hl', needLink(f.type)); $('fAttW').style.display = needLink(f.type) ? '' : 'none'; };
   $('fType').querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click', links)); links();
   $('fAtt').onchange = e=>f.attenteId = e.target.value;
-  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfRef(f.ref)}, t=>{ f.ticketId = t.id; }); };
+  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f)}, t=>{ f.ticketId = t.id; }); };
   $('fTk').onchange = e=>f.ticketId = e.target.value; $('fCom').oninput = e=>f.commentaire = e.target.value;
   $('fPrivOn').onchange = e=>{ $('fPrivW').style.display = e.target.checked ? '' : 'none'; $('fPrivH').style.display = e.target.checked ? 'none' : ''; if(e.target.checked) $('fPriv').focus(); };
   $('fPriv').oninput = e=>f.prive = e.target.value;
@@ -1135,9 +1141,9 @@ function filterBar(onChange){
     '<select id="F_type">'+lopts('types',F.type,'Tous types')+'</select>'+
     '<select id="F_mode">'+lopts('modes',F.mode,'Tous modes')+'</select>'+
     '<select id="F_env">'+lopts('envs',F.env,'Tous environnements')+'</select>'+
-    '<select id="F_interv">'+lopts('intervenants',F.interv,'Tous intervenants')+'</select>'+
+    '<select id="F_interv">'+ivOpts(F.interv,'Tous intervenants')+'</select>'+
     '<select id="F_lieu">'+lopts('lieux',F.lieu,'Tous lieux')+'</select>'+
-    '<select id="F_attente">'+lopts('intervenants',F.attente,'En attente de : tous')+'</select>'+
+    '<select id="F_attente">'+ivOpts(F.attente,'En attente de : tous')+'</select>'+
     '<select id="F_ticket">'+opt('','Tous tickets',F.ticket)+D.tickets.map(x=>opt(x.id,x.num,F.ticket)).join('')+'</select>'+
     '<select id="F_copil">'+opt('','Tous COPIL',F.copil)+D.copils.map(x=>opt(x.id,x.code,F.copil)).join('')+'</select>'+
     '<input type="search" id="F_q" placeholder="Rechercher…" value="'+esc(F.q)+'">'+
@@ -1199,7 +1205,7 @@ function pJournal(m){
       let v = x.ref; commit = () => { if(v===x.ref) return null; return {ref:v}; };
       picker(box.firstChild, x.ref, p=>{ if(p && selectable(p)){ v = p; end(true); } }); }
     else if(f==='type'){ const tys = D.listes.types.filter(t=>!t.off || t.id===x.type).map(t=>opt(t.id,t.nom,x.type)).join('');
-      box.innerHTML = sel('iT', tys)+'<div id="iAW" style="margin-top:4px"><label class="f">En attente de</label>'+sel('iAt', lopts('intervenants', x.attenteId||'', '—'))+'</div>';
+      box.innerHTML = sel('iT', tys)+'<div id="iAW" style="margin-top:4px"><label class="f">En attente de</label>'+sel('iAt', ivOpts(x.attenteId||'', '—'))+'</div>';
       const sh = () => { q('iAW').style.display = needLink(q('iT').value) ? '' : 'none'; };
       sh(); q('iT').onchange = ()=>{ sh(); if(!needLink(q('iT').value)) end(true); };
       commit = () => ({type:q('iT').value, attenteId:needLink(q('iT').value) ? q('iAt').value : ''}); }
@@ -1208,7 +1214,7 @@ function pJournal(m){
     else if(f==='lieu'){ box.innerHTML = sel('iL', lopts('lieux', x.lieuId||'', '(par défaut)')); q('iL').onchange = ()=>end(true); commit = () => ({lieuId:q('iL').value}); }
     else if(f==='ticket'){ box.innerHTML = sel('iK', tkOpts(x.ticketId||'')); q('iK').onchange = ()=>end(true); commit = () => ({ticketId:q('iK').value}); }
     else if(f==='interv'){ const ids = (x.intervIds||[]).slice();
-      box.innerHTML = '<div class="chips" style="min-width:220px">'+D.listes.intervenants.filter(i=>!i.off || ids.includes(i.id)).map(i=>'<span class="chip'+(ids.includes(i.id)?' on':'')+'" data-iv="'+i.id+'">'+esc(i.nom)+'</span>').join('')+'</div>';
+      box.innerHTML = '<div class="chips" style="min-width:220px">'+ivAll().filter(i=>!i.off || ids.includes(i.id)).map(i=>'<span class="chip'+(ids.includes(i.id)?' on':'')+'" data-iv="'+i.id+'">'+esc(i.nom)+'</span>').join('')+'</div>';
       box.onclick = ev=>{ const c = ev.target.closest('[data-iv]'); if(!c) return; const k = ids.indexOf(c.dataset.iv); if(k>=0) ids.splice(k,1); else ids.push(c.dataset.iv); c.classList.toggle('on', k<0); };
       commit = () => ({intervIds:ids.slice()}); }
     else if(f==='com'){ box.innerHTML = '<textarea id="iC" rows="3" style="width:100%;min-width:260px"></textarea>'; commit = () => ({commentaire:q('iC').value.trim()}); }
@@ -1288,7 +1294,7 @@ function pAnalyses(m){
 const stB = s => s ? '<span class="b '+(s==='Terminé'?'ok':s==='Bloqué'?'dg':s==='En cours'?'in':'')+'">'+esc(s)+'</span>' : '';
 const minOf = fn => tot(D.entrees.filter(fn));
 /* participants d'un COPIL : intervenants du référentiel, puis autres participants saisis librement */
-const cpPres = c => (c.intervIds||[]).map(id=>lname('intervenants',id)).filter(Boolean).concat((c.autres||'').split(',').map(x=>x.trim()).filter(Boolean)).join(', ');
+const cpPres = c => (c.intervIds||[]).map(ivName).filter(Boolean).concat((c.autres||'').split(',').map(x=>x.trim()).filter(Boolean)).join(', ');
 const RDEF = {
   jalons:{t:'Jalons', one:'jalon', icon:'flag', arr:()=>D.jalons, key:'code', fields:[
     ['code','Code','text',0,'facultatif, ex. PHA-01'],['libelle','Libellé','text',1],['projetId','Projet','list:projets',1],['themeId','Thème','theme',1],
@@ -1306,7 +1312,7 @@ const RDEF = {
   tickets:{t:'Tickets', one:'ticket', icon:'ticket', arr:()=>D.tickets, key:'num', fields:[
     ['num','Numéro','text',1],['titre','Titre','text',1],['editeurId','Éditeur','editeur'],['ouvert','Date d\'ouverture','date'],['criticite','Criticité','sel:CRIT'],
     ['lien','Lien','text',0,'https://…'],['statut','Statut','sel:STAT_TK'],['clos','Date de clôture','date'],['description','Description','textarea'],['echanges','Échanges','echanges']],
-    cols:[['N°',x=>'<b>'+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('intervenants',x.editeurId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
+    cols:[['N°',x=>'<b>'+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('editeurs',x.editeurId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
       ['Statut',x=>'<span class="b '+(/Résolu|Clos/.test(x.statut||'')?'ok':'q')+'">'+esc(x.statut||'Ouvert')+'</span>'],['Délai',x=>x.ouvert?Math.round(((x.clos?pd(x.clos):pd(today()))-pd(x.ouvert))/864e5)+' j':'','n'],
       ['Échanges',x=>x.echanges.length ? x.echanges.length+' · dernier '+fr(x.echanges.map(y=>y.date).sort().pop()) : ''],
       ['Lien',x=>/^https?:\/\//i.test(x.lien||'') ? '<a href="'+esc(x.lien)+'" target="_blank" rel="noopener noreferrer" data-stop>'+ic('link')+'</a>' : esc(x.lien||'')],
@@ -1325,19 +1331,19 @@ function pRefTab(m, tab){
   let q = '';
   m.innerHTML = head('Pilotage', R.t, '<button class="btn pr" id="rAdd">'+ic('plus')+' Ajouter un '+R.one+'</button>')+
     '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…">'+
-    (tk ? '<select id="rEd" style="width:auto">'+opt('','Tous éditeurs',TK_ED)+opt('-','Sans éditeur',TK_ED)+edList(TK_ED).map(x=>opt(x.id,x.nom,TK_ED)).join('')+'</select>'+
+    (tk ? '<select id="rEd" style="width:auto">'+opt('','Tous éditeurs',TK_ED)+opt('-','Sans éditeur',TK_ED)+D.listes.editeurs.filter(x=>!x.off || x.id===TK_ED).map(x=>opt(x.id,x.nom,TK_ED)).join('')+'</select>'+
       '<button class="btn" id="rEdSet" style="display:none"></button>' : '')+
     '<span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier'+(tab==='jalons'||tab==='sj'?' · l\'étoile ajoute aux favoris de la saisie':'')+'.</span></div>'+
     '<div class="card"><div class="scroll" id="rT"></div></div>';
   function draw(){
-    if(tk && TK_ED && TK_ED!=='-' && !byId(D.listes.intervenants,TK_ED)) TK_ED = '';
+    if(tk && TK_ED && TK_ED!=='-' && !byId(D.listes.editeurs,TK_ED)) TK_ED = '';
     const L = R.arr().filter(x=>!q || norm(JSON.stringify(x)).includes(q)).filter(x=>!tk || !TK_ED || (TK_ED==='-' ? !x.editeurId : x.editeurId===TK_ED)).sort(tab==='tickets' ? (a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}) : cmpCode);
     $('rT').innerHTML = L.length ? '<table><thead><tr>'+R.cols.map(c=>'<th'+(c[2]?' class="n"':'')+'>'+c[0]+'</th>').join('')+'<th></th></tr></thead><tbody>'+
       L.map(x=>'<tr class="clik'+(/Terminé|Abandonné|Clos|Résolu/.test(x.statut||'')?' off':'')+'" data-id="'+x.id+'">'+R.cols.map(c=>'<td'+(c[2]?' class="n"':'')+'>'+c[1](x)+'</td>').join('')+
         '<td class="act"><button class="btn ghost ic dg" data-del="'+x.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>').join('')+'</tbody></table>'
       : '<div class="empty">Aucun '+R.one+'.</div>';
     if(tk){ const nE = D.tickets.filter(x=>!x.editeurId).length, b = $('rEdSet');
-      b.style.display = nE && edList('').length ? '' : 'none'; b.textContent = 'Attribuer un éditeur aux '+nE+' ticket'+(nE>1?'s':'')+' sans éditeur'; }
+      b.style.display = nE && D.listes.editeurs.some(x=>!x.off) ? '' : 'none'; b.textContent = 'Attribuer un éditeur aux '+nE+' ticket'+(nE>1?'s':'')+' sans éditeur'; }
     $('rT').querySelectorAll('[data-fav]').forEach(b=>b.onclick = ev=>{ ev.stopPropagation(); toggleFav(b.dataset.fav); draw(); });
     $('rT').querySelectorAll('[data-stop]').forEach(a=>a.onclick = ev=>ev.stopPropagation());
     $('rT').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick = e=>{ if(e.target.closest('[data-del],[data-fav],a')) return; refForm(tab, byId(R.arr(), tr.dataset.id)); });
@@ -1350,8 +1356,8 @@ function pRefTab(m, tab){
   if(tk){ $('rEd').onchange = e=>{ TK_ED = e.target.value; draw(); };
     $('rEdSet').onclick = ()=>{ const L = D.tickets.filter(x=>!x.editeurId);
       modal('Attribuer un éditeur', '<div class="fgrid"><div class="full"><p class="lead">'+L.length+' ticket'+(L.length>1?'s':'')+' sans éditeur recevront l\'éditeur choisi. Les tickets qui ont déjà un éditeur ne changent pas.</p></div>'+
-        '<div class="full"><label class="f">Éditeur</label><select id="rEdV">'+edOpts('', '—')+'</select></div></div>', [['Attribuer', ()=>{ const v = $('rEdV').value;
-          if(!v){ toast('Choisissez un éditeur.', true); return false; } L.forEach(x=>x.editeurId = v); touch(); go(tab); toast(L.length+' ticket'+(L.length>1?'s':'')+' attribué'+(L.length>1?'s':'')+' à '+lname('intervenants',v)+'.'); }, 'pr']]); }; }
+        '<div class="full"><label class="f">Éditeur</label><select id="rEdV">'+lopts('editeurs', '', '—')+'</select></div></div>', [['Attribuer', ()=>{ const v = $('rEdV').value;
+          if(!v){ toast('Choisissez un éditeur.', true); return false; } L.forEach(x=>x.editeurId = v); touch(); go(tab); toast(L.length+' ticket'+(L.length>1?'s':'')+' attribué'+(L.length>1?'s':'')+' à '+lname('editeurs',v)+'.'); }, 'pr']]); }; }
   draw();
 }
 function refForm(tab, x, preset, done){
@@ -1369,7 +1375,7 @@ function refForm(tab, x, preset, done){
     else if(t==='theme') inp = '<select id="r_'+k+'"></select>';
     else if(t==='jalon') inp = '<select id="r_'+k+'">'+opt('','—',val)+D.jalons.slice().sort(cmpCode).map(j=>opt(j.id,jLabel(j),val)).join('')+'</select>';
     else if(t==='ticket') inp = '<select id="r_'+k+'">'+tkOpts(val)+'</select>';
-    else if(t==='editeur') inp = '<select id="r_'+k+'">'+edOpts(val, edList(val).length ? '—' : '— (aucun intervenant marqué « éditeur » dans le référentiel)')+'</select>';
+    else if(t==='editeur') inp = '<select id="r_'+k+'">'+lopts('editeurs', val, D.listes.editeurs.some(x=>!x.off || x.id===val) ? '—' : '— (aucun éditeur dans le référentiel)')+'</select>';
     else if(t==='intervs'){ if(!Array.isArray(v[k])) v[k] = []; return '<div class="full">'+lab+'<div class="chips" id="r_'+k+'"></div></div>'; }
     else if(t==='tickets'){ if(!Array.isArray(v[k])) v[k] = []; return '<div class="full">'+lab+'<div class="chips" id="r_'+k+'_l"></div><select id="r_'+k+'" style="margin-top:6px"></select></div>'; }
     else if(t==='copil') inp = '<select id="r_'+k+'">'+opt('','—',val)+D.copils.map(c=>opt(c.id,c.code+(c.date?' · '+fr(c.date):''),val)).join('')+'</select>';
@@ -1392,7 +1398,7 @@ function refForm(tab, x, preset, done){
     $('r_projetId').onchange = fill; fill(); }
   /* COPIL : intervenants présents (un clic coche ou décoche) */
   if(tab==='copils' && $('r_intervIds')){ const ids = v.intervIds, draw = ()=>{
-      $('r_intervIds').innerHTML = D.listes.intervenants.filter(x=>!x.off || ids.includes(x.id)).map(x=>'<span class="chip'+(ids.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('') || '<span class="hint">Aucun intervenant dans le référentiel.</span>';
+      $('r_intervIds').innerHTML = ivAll().filter(x=>!x.off || ids.includes(x.id)).map(x=>'<span class="chip'+(ids.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('') || '<span class="hint">Aucun intervenant dans le référentiel.</span>';
       $('r_intervIds').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const i = ids.indexOf(c.dataset.iv); if(i>=0) ids.splice(i,1); else ids.push(c.dataset.iv); draw(); }); };
     draw(); }
   /* sous-jalon : tickets liés (ajout par la liste, retrait par la croix) */
@@ -1457,27 +1463,25 @@ function pJalons(m){
 }
 
 /* ================================================================ PAGE : référentiel (listes) */
-const LISTS = [['projets','Projets'],['themes','Thèmes'],['lieux','Lieux'],['intervenants','Intervenants'],['types','Types d\'activité'],['modes','Modes de contact'],['envs','Environnements']];
+const LISTS = [['projets','Projets'],['themes','Thèmes'],['lieux','Lieux'],['intervenants','Intervenants'],['editeurs','Éditeurs'],['types','Types d\'activité'],['modes','Modes de contact'],['envs','Environnements']];
 function pRef(m){
   m.innerHTML = head('Paramétrage', 'Référentiel')+
    '<div class="note i">Renommer une valeur la renomme partout. Une valeur utilisée ne peut pas être supprimée : masquez-la, elle disparaît des listes de saisie mais reste dans l\'historique. '+
    'Un thème associé à des projets n\'est proposé que pour ces projets ; sans projet coché, il est proposé partout. '+
-   'Un intervenant marqué « éditeur » sert d\'éditeur aux projets et aux tickets (filtre de la page Tickets) ; l\'éditeur d\'un projet est proposé pour un ticket créé depuis la saisie. « par défaut » : valeur appliquée à vos nouvelles saisies (voir Réglages).</div><div class="g12">'+
+   'Les éditeurs servent aux tickets (filtre de la page Tickets) et se choisissent aussi comme intervenants d\'une activité ou d\'un COPIL. « par défaut » : valeur appliquée à vos nouvelles saisies (voir Réglages).</div><div class="g12">'+
     LISTS.map(([k,t])=>'<div class="card '+(k==='themes'?'w8':'w4')+'"><div class="ch"><h3>'+t+'</h3><span class="m">'+D.listes[k].length+'</span></div><div class="scroll" style="max-height:60vh"><table><tbody>'+
       D.listes[k].map((x,i)=>'<tr class="'+(x.off?'off':'')+'"><td><span class="cell" data-ren="'+k+':'+x.id+'" style="cursor:text">'+esc(x.nom)+'</span>'+
         ((k==='lieux'&&defOf('lieu')===x.id)||(k==='intervenants'&&defOf('intervenant')===x.id)||(k==='types'&&defOf('type')===x.id)||(k==='modes'&&defOf('mode')===x.id)?' <span class="b pr">par défaut</span>':'')+'</td>'+
         (k==='themes' ? '<td><div class="chips">'+D.listes.projets.map(p=>'<span class="chip'+(x.projets.includes(p.id)?' on':'')+'" data-tp="'+x.id+':'+p.id+'" title="Associer à ce projet">'+esc(p.nom)+'</span>').join('')+
           '</div></td>' : '')+
-        (k==='projets' ? '<td><select data-pe="'+x.id+'" title="Éditeur du projet" style="width:auto;max-width:180px">'+edOpts(x.editeurId||'', 'Éditeur : —')+'</select></td>' : '')+
-        (k==='intervenants' ? '<td><span class="chip'+(x.editeur?' on':'')+'" data-ed="'+x.id+'" title="Marquer comme éditeur (éditeur d\'un projet ou d\'un ticket)">éditeur</span></td>' : '')+
         '<td class="act"><button class="btn ghost ic" data-up="'+k+':'+i+'" title="Monter"'+(i===0?' disabled':'')+'>'+ic('up')+'</button>'+
         '<button class="btn ghost ic" data-dn="'+k+':'+i+'" title="Descendre"'+(i===D.listes[k].length-1?' disabled':'')+'>'+ic('down')+'</button>'+
         '<button class="btn ghost sm" data-off="'+k+':'+x.id+'">'+(x.off?'Afficher':'Masquer')+'</button><button class="btn ghost ic dg" data-ldel="'+k+':'+x.id+'">'+ic('trash')+'</button></td></tr>').join('')+
       '</tbody></table></div><div class="cfoot"><input type="text" placeholder="Ajouter…" data-add="'+k+'"></div></div>').join('')+'</div>';
-  const edUsed = id => D.tickets.some(t=>t.editeurId===id) || D.listes.projets.some(p=>p.editeurId===id);
   const used = (k,id) => ({themes:()=>D.jalons.some(j=>j.themeId===id), projets:()=>D.jalons.some(j=>j.projetId===id),
     lieux:()=>D.entrees.some(e=>e.lieuId===id)||D.defauts.lieu===id,
-    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.defauts.intervenant===id||edUsed(id),
+    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.defauts.intervenant===id,
+    editeurs:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.tickets.some(t=>t.editeurId===id),
     types:()=>id===TY_BLQ||D.entrees.some(e=>e.type===id)||D.defauts.type===id,
     modes:()=>D.entrees.some(e=>e.modeId===id)||D.defauts.mode===id,
     envs:()=>D.entrees.some(e=>e.envId===id)})[k]();
@@ -1486,10 +1490,6 @@ function pRef(m){
     D.listes[k].push(k==='themes' ? Object.assign(L(v),{projets:[]}) : L(v)); touch(); go('ref'); setTimeout(()=>{ const n = document.querySelector('[data-add="'+k+'"]'); if(n) n.focus(); },30); });
   m.querySelectorAll('[data-tp]').forEach(c=>c.onclick = ()=>{ const [tid,pid] = c.dataset.tp.split(':'), t = byId(D.listes.themes,tid), i = t.projets.indexOf(pid);
     if(i>=0) t.projets.splice(i,1); else t.projets.push(pid); c.classList.toggle('on', i<0); touch(); });
-  m.querySelectorAll('[data-pe]').forEach(s=>s.onchange = ()=>{ byId(D.listes.projets, s.dataset.pe).editeurId = s.value; touch(); });
-  m.querySelectorAll('[data-ed]').forEach(c=>c.onclick = ()=>{ const x = byId(D.listes.intervenants, c.dataset.ed);
-    if(x.editeur && edUsed(x.id)){ toast('« '+x.nom+' » est l\'éditeur de projets ou de tickets : changez-les d\'abord.', true); return; }
-    if(x.editeur) delete x.editeur; else x.editeur = true; touch(); go('ref'); });
   m.querySelectorAll('[data-ren]').forEach(c=>c.onclick = ()=>{ const [k,id] = c.dataset.ren.split(':'), x = byId(D.listes[k],id);
     modal('Renommer', '<div class="fgrid"><div class="full"><input type="text" id="lRen" value="'+esc(x.nom)+'"></div></div>', [['Renommer', ()=>{ const v = $('lRen').value.trim(); if(!v) return false; x.nom = v; touch(); go('ref'); }, 'pr']]); });
   m.querySelectorAll('[data-off]').forEach(b=>b.onclick = ()=>{ const [k,id] = b.dataset.off.split(':'), x = byId(D.listes[k],id); x.off = !x.off; touch(); go('ref'); });
@@ -1643,13 +1643,12 @@ function exportAll(){
     sheetJournal(filtered(), 'Journal')].concat(MODES.map(sheetMode));
   Object.keys(RDEF).forEach(k=>{ const R = RDEF[k];
     S.push({name:R.t, head:true, rows:[R.fields.map(f=>f[1]).concat(['Heures'])].concat(R.arr().map(x=>R.fields.map(f=>{ const v = x[f[0]];
-      if(f[2]==='date') return xdate(v); if(f[2]==='editeur') return lname('intervenants',v); if(f[2].startsWith('list:')) return lname(f[2].slice(5),v); if(f[2]==='theme') return lname('themes',v);
-      if(f[2]==='jalon') return jLabel(byId(D.jalons,v)); if(f[2]==='ticket'){ const t = byId(D.tickets,v); return t?t.num:''; } if(f[2]==='intervs') return (v||[]).map(id=>lname('intervenants',id)).filter(Boolean).join(', '); if(f[2]==='tickets') return tkNums((v||[]).map(id=>byId(D.tickets,id)).filter(Boolean));
+      if(f[2]==='date') return xdate(v); if(f[2]==='editeur') return lname('editeurs',v); if(f[2].startsWith('list:')) return lname(f[2].slice(5),v); if(f[2]==='theme') return lname('themes',v);
+      if(f[2]==='jalon') return jLabel(byId(D.jalons,v)); if(f[2]==='ticket'){ const t = byId(D.tickets,v); return t?t.num:''; } if(f[2]==='intervs') return (v||[]).map(ivName).filter(Boolean).join(', '); if(f[2]==='tickets') return tkNums((v||[]).map(id=>byId(D.tickets,id)).filter(Boolean));
       if(f[2]==='copil'){ const c = byId(D.copils,v); return c?c.code:''; }
       if(f[2]==='echanges') return (v||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>fr(e.date)+' : '+e.texte).join('\n');
       return v||''; }).concat([xnum(minOf(e=>{ const r = res(e); return k==='tickets' ? r.tks.includes(x) : ({jalons:r.j,sj:r.sj,copils:r.cp})[k]===x; }))])))}); });
   S.push({name:'Thèmes et projets', head:true, widths:[40,50], rows:[['Thème','Projets associés']].concat(D.listes.themes.map(t=>[t.nom, t.projets.map(p=>lname('projets',p)).join(', ') || '(tous)']))});
-  S.push({name:'Projets et éditeurs', head:true, widths:[40,40], rows:[['Projet','Éditeur']].concat(D.listes.projets.map(p=>[p.nom, lname('intervenants',p.editeurId)]))});
   download(xlsxFrom(S), 'suivi-projets-export-'+today()+'.xlsx');
 }
 $('xlsAll').onclick = ()=>{ if(D) exportAll(); };
