@@ -319,8 +319,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.16';
-const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 6, DFILE = 'suivi-projets.json';
+const APP_VERSION = '1.0.17';
+const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 7, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -396,13 +396,15 @@ const SRC = {mode:null, dir:null, fh:null, file:DFILE, lastMod:0, savedAt:'', di
 /* types d'activité et modes de contact : listes du référentiel. Les types de départ ont un identifiant fixe :
    « ty-blq » (Blocage) alimente les indicateurs de blocage, il ne peut pas être supprimé. */
 const TY_BLQ = 'ty-blq', TY_DEF = 'ty-action';
-const TYPES0 = [['ty-action','Action'],['ty-info','Information'],['ty-nouv','Nouveauté'],['ty-corr','Correction'],[TY_BLQ,'Blocage']];
+const TYPES0 = [['ty-action','Action'],['ty-info','Information'],['ty-nouv','Nouveauté'],[TY_BLQ,'Blocage'],['ty-corr','Correction']];
 const TY_CLS = {'ty-blq':'dg','ty-nouv':'in','ty-corr':'q'};
 const MODES0 = ['Physique','Téléphone','Email','Vidéoconférence'];
 const ENVS0 = ['Production','Préproduction','Qualification','Test','Formation'];
 const isBlq = e => e.type===TY_BLQ;
 /* Blocage et Correction : ticket mis en avant et personne attendue (« En attente de ») */
+/* Blocage et Correction : ticket mis en avant ; « En attente de » : Blocage seulement (une correction se résout, on n'attend personne) */
 const needLink = t => t===TY_BLQ || t==='ty-corr';
+const needAtt = t => t===TY_BLQ;
 const STATUTS = ['À faire','En cours','Bloqué','Terminé','Abandonné'];
 const STAT_TK = ['Ouvert','En cours','En attente éditeur','Résolu','Clos'];
 const CRIT = ['Basse','Moyenne','Haute','Bloquante'];
@@ -424,7 +426,7 @@ function blank(){
   o.defauts.lieu = o.listes.lieux[0].id; o.defauts.intervenant = o.listes.intervenants[0].id;
   return o;
 }
-/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2, 3, 4 et 5 */
+/* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2, 3, 4, 5 et 6 */
 function check(o){
   if(!o || (o.format!==FORMAT && o.format!==OLD_FORMAT)) throw new Error('ce fichier n\'est pas un fichier de données de Suivi Projets.');
   if((+o.formatVersion||0) > DATA_FORMAT) throw new Error('fichier enregistré par une version plus récente de l\'application ('+(o.appVersion||'?')+').');
@@ -449,6 +451,8 @@ function check(o){
     if(e.modeId==null) e.modeId = '';
     if(e.attenteId==null) e.attenteId = '';
     if(e.envId==null) e.envId = '';
+    /* structure 6 -> 7 : une activité peut citer plusieurs tickets (ticketId -> ticketIds) */
+    if(!Array.isArray(e.ticketIds)){ e.ticketIds = e.ticketId ? [e.ticketId] : []; } delete e.ticketId;
     if(!e.type) e.type = o.defauts.type || TY_DEF;
     if(T.some(x=>x.id===e.type)) return;
     let x = T.find(y=>y.id===OLDT[e.type]) || T.find(y=>norm(y.nom)===norm(e.type));
@@ -467,6 +471,9 @@ function check(o){
     o.listes.intervenants = I.filter(x=>!mv.includes(x));
     if(mv.some(x=>x.id===o.defauts.intervenant)) o.defauts.intervenant = '';
     o.listes.projets.forEach(p=>{ delete p.editeurId; }); }
+  /* 1.0.17 : Correction placée juste après Blocage (ordre logique), une seule fois */
+  if(v0<7){ const T = o.listes.types, c = T.findIndex(x=>x.id==='ty-corr');
+    if(c>=0 && T.some(x=>x.id===TY_BLQ)){ const [x] = T.splice(c,1); T.splice(T.findIndex(y=>y.id===TY_BLQ)+1, 0, x); } }
   o.format = FORMAT; o.formatVersion = DATA_FORMAT;
   return o;
 }
@@ -482,7 +489,7 @@ function res(e){
   else if(e.ref && e.ref[0]==='J') j = byId(D.jalons, e.ref.slice(2));
   const ids = (e.intervIds && e.intervIds.length) ? e.intervIds : (D.defauts.intervenant ? [D.defauts.intervenant] : []);
   return {sj, j, th: j ? byId(D.listes.themes, j.themeId) : null, pj: j ? byId(D.listes.projets, j.projetId) : null,
-    tks: e.ticketId ? [byId(D.tickets, e.ticketId)].filter(Boolean) : (sj ? sjTks(sj) : []), cp: byId(D.copils, sj && sj.copilId),
+    tks: (e.ticketIds||[]).length ? e.ticketIds.map(id=>byId(D.tickets,id)).filter(Boolean) : (sj ? sjTks(sj) : []), cp: byId(D.copils, sj && sj.copilId),
     lieu: byId(D.listes.lieux, e.lieuId || D.defauts.lieu), intervs: ids.map(id=>byId(ivAll(),id)).filter(Boolean)};
 }
 /* tickets liés à un sous-jalon ; badges de tickets */
@@ -784,6 +791,10 @@ const modeTxt = e => lname('modes', e.modeId);
 /* intervenants d'une activité ou d'un COPIL : intervenants du référentiel, puis éditeurs (liste à part, mêmes usages) */
 const ivAll = () => D.listes.intervenants.concat(D.listes.editeurs);
 const ivName = id => { const x = byId(ivAll(),id); return x ? x.nom : ''; };
+/* pastilles d'intervenants (attribut data-iv) : les éditeurs vont à la ligne */
+const ivChips = ids => { const c = x => '<span class="chip'+(ids.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>', vis = x => !x.off || ids.includes(x.id);
+  const I = D.listes.intervenants.filter(vis), E = D.listes.editeurs.filter(vis);
+  return I.map(c).join('')+(I.length && E.length ? '<span style="flex-basis:100%;height:0"></span>' : '')+E.map(c).join(''); };
 const ivOpts = (sel, empty) => opt('',empty,sel)+ivAll().filter(x=>!x.off || x.id===sel).map(x=>opt(x.id,x.nom,sel)).join('');
 const attTxt = e => ivName(e.attenteId);
 /* éditeur proposé pour un ticket créé depuis la saisie : l'éditeur attendu, sinon le premier éditeur parmi les intervenants */
@@ -846,6 +857,38 @@ function pickItems(){
 const selectable = v => !!v && pickItems().some(x=>x.v===v && x.sel);
 const itLabel = it => (it.c ? it.c+' · ' : '')+it.l;
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+/* choix de tickets par recherche (numéro, mot du titre, éditeur) : tickets retenus en pastilles, retrait par la croix ;
+   ids est modifiée sur place. Tickets clos non proposés. */
+function tkPicker(wrap, ids, onChange){
+  wrap.classList.add('pick');
+  wrap.innerHTML = '<div class="chips" style="margin-bottom:6px"></div><input type="text" placeholder="Tapez un numéro, un mot du titre ou un éditeur…" autocomplete="off"><div class="pl"></div>';
+  const chips = wrap.firstChild, inp = wrap.querySelector('input'), list = wrap.querySelector('.pl');
+  let items = [], k = -1;
+  const drawChips = () => {
+    chips.innerHTML = ids.map(id=>{ const t = byId(D.tickets,id); return t ? '<span class="chip on" style="max-width:none" title="'+esc(t.titre||'')+'"><span style="max-width:260px;overflow:hidden;text-overflow:ellipsis">'+esc(tkLabel(t))+'</span>'+
+      '<button class="btn ghost ic dg sm" data-tkx="'+id+'" title="Retirer ce ticket">'+ic('x')+'</button></span>' : ''; }).join('');
+    chips.style.display = ids.length ? '' : 'none';
+    chips.querySelectorAll('[data-tkx]').forEach(b=>b.onclick = ev=>{ ev.preventDefault(); ids.splice(ids.indexOf(b.dataset.tkx),1); drawChips(); inp.focus(); onChange(); }); };
+  const draw = () => { const q = norm(inp.value).split(/\s+/).filter(Boolean);
+    items = D.tickets.filter(t=>t.statut!=='Clos' && !ids.includes(t.id) && q.every(w=>norm(t.num+' '+(t.titre||'')+' '+lname('editeurs',t.editeurId)).includes(w)))
+      .sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}));
+    list.innerHTML = items.length ? items.map((t,i)=>'<div class="po'+(/Résolu/.test(t.statut||'')?' done':'')+(i===k?' k':'')+'" data-i="'+i+'"><span class="c">'+esc(t.num)+'</span><span>'+esc(t.titre||'')+'</span>'+
+      '<span class="sub3">'+esc([lname('editeurs',t.editeurId), t.statut||'Ouvert'].filter(Boolean).join(' · '))+'</span></div>').join('') : '<div class="empty">Aucun ticket ne correspond.</div>'; };
+  const add = t => { ids.push(t.id); inp.value = ''; k = -1; wrap.classList.remove('open'); drawChips(); inp.focus(); onChange(); };
+  const openList = () => { k = -1; draw(); wrap.classList.add('open'); };
+  inp.addEventListener('mousedown', ()=>{ if(!wrap.classList.contains('open')) setTimeout(openList, 0); });
+  inp.addEventListener('input', ()=>{ k = 0; draw(); if(!items.length) k = -1; wrap.classList.add('open'); });
+  inp.addEventListener('keydown', e=>{ const o = wrap.classList.contains('open');
+    if(e.key==='ArrowDown' && !o){ e.preventDefault(); openList(); }
+    else if(e.key==='ArrowDown' || e.key==='ArrowUp'){ e.preventDefault(); k = e.key==='ArrowDown' ? Math.min(items.length-1, k+1) : Math.max(0, k-1); draw(); const x = list.querySelector('.k'); if(x) x.scrollIntoView({block:'nearest'}); }
+    else if(e.key==='Enter' && o && items[k]){ e.preventDefault(); e.stopPropagation(); add(items[k]); }
+    else if(e.key==='Escape' && o){ e.stopPropagation(); wrap.classList.remove('open'); }
+    else if(e.key==='Backspace' && !inp.value && ids.length){ ids.pop(); drawChips(); onChange(); } });
+  list.addEventListener('mousedown', e=>{ const o = e.target.closest('.po'); if(o){ e.preventDefault(); add(items[+o.dataset.i]); } });
+  inp.addEventListener('blur', ()=>setTimeout(()=>{ if(!wrap.isConnected || document.activeElement===inp) return; wrap.classList.remove('open'); inp.value = ''; }, 120));
+  drawChips();
+  return { refresh:drawChips, input:inp };
+}
 function picker(wrap, value, onPick){
   const inp = wrap.querySelector('input'), list = document.createElement('div'); list.className = 'pl'; wrap.appendChild(list);
   let items = [], k = -1, cur = value;
@@ -965,7 +1008,7 @@ function pHome(m){
 
 /* ================================================================ PAGE : saisie du jour */
 function newDraft(){ return {id:null, date:today(), debut:'', fin:'', duree:'', ref:'', type:defOf('type')||TY_DEF, modeId:defOf('mode'), commentaire:'', prive:'',
-  lieuId:defOf('lieu'), intervIds:defOf('intervenant') ? [defOf('intervenant')] : [], ticketId:'', attenteId:'', envId:''}; }
+  lieuId:defOf('lieu'), intervIds:defOf('intervenant') ? [defOf('intervenant')] : [], ticketIds:[], attenteId:'', envId:''}; }
 const refExists = v => selectable(v);
 function recentRefs(){ const s = []; D.entrees.slice().sort((a,b)=>((b.maj||'')+b.date).localeCompare((a.maj||'')+a.date)).forEach(e=>{
   if(e.ref && !s.includes(e.ref) && s.length<8 && refExists(e.ref)) s.push(e.ref); }); return s; }
@@ -991,8 +1034,8 @@ function pSaisie(m){
      '<div class="resolved" id="fRes"></div>'+
      '<div class="rowlab" id="fFavs"></div><div class="rowlab" id="fRec"></div>'+
      '<div class="frow" style="margin-top:10px"><div style="flex:1;min-width:150px"><label class="f">Lieu</label><select id="fLieu">'+lopts('lieux', f.lieuId, '(par défaut)')+'</select></div>'+
-       '<div style="flex:1;min-width:170px" id="fTkW"><label class="f">Ticket (si autre que ceux du sous-jalon) <a href="#" id="fTkNew" style="font-weight:400">+ nouveau ticket</a></label><select id="fTk">'+tkOpts(f.ticketId)+'</select></div>'+
        '<div style="flex:1;min-width:150px" id="fAttW" class="hl"><label class="f">En attente de</label><select id="fAtt">'+ivOpts(f.attenteId, '—')+'</select></div></div>'+
+     '<div style="margin-top:10px" id="fTkW"><label class="f">Tickets (si autres que ceux du sous-jalon) <a href="#" id="fTkNew" style="font-weight:400">+ nouveau ticket</a></label><div id="fTk"></div></div>'+
      '<div style="margin-top:10px"><label class="f">Intervenants</label><div class="chips" id="fInt"></div></div>'+
    '</div></div>'+
    '<div style="padding:0 16px 12px"><label class="f">Commentaire</label><textarea id="fCom" rows="6">'+esc(f.commentaire)+'</textarea>'+
@@ -1028,8 +1071,7 @@ function pSaisie(m){
     m.querySelectorAll('#fFavs [data-r],#fRec [data-r]').forEach(c=>c.onclick = ()=>{ select(c.dataset.r); chips(); });
   }
   function intervs(){
-    const L = ivAll().filter(x=>!x.off || f.intervIds.includes(x.id));
-    $('fInt').innerHTML = L.map(x=>'<span class="chip'+(f.intervIds.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('');
+    $('fInt').innerHTML = ivChips(f.intervIds);
     $('fInt').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const id = c.dataset.iv, i = f.intervIds.indexOf(id);
       if(i>=0) f.intervIds.splice(i,1); else f.intervIds.push(id); intervs(); });
   }
@@ -1049,11 +1091,12 @@ function pSaisie(m){
   $('fMode').querySelectorAll('[data-mo]').forEach(b=>b.onclick = ()=>{ f.modeId = f.modeId===b.dataset.mo ? '' : b.dataset.mo; $('fMode').querySelectorAll('.btn').forEach(x=>x.classList.toggle('on', x.dataset.mo===f.modeId)); });
   $('fLieu').onchange = e=>f.lieuId = e.target.value;
   /* Blocage / Correction : ticket mis en avant, « En attente de » affiché */
-  const links = () => { $('fTkW').classList.toggle('hl', needLink(f.type)); $('fAttW').style.display = needLink(f.type) ? '' : 'none'; };
+  const links = () => { $('fTkW').classList.toggle('hl', needLink(f.type)); $('fAttW').style.display = needAtt(f.type) ? '' : 'none'; };
   $('fType').querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click', links)); links();
   $('fAtt').onchange = e=>f.attenteId = e.target.value;
-  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f)}, t=>{ f.ticketId = t.id; }); };
-  $('fTk').onchange = e=>f.ticketId = e.target.value; $('fCom').oninput = e=>f.commentaire = e.target.value;
+  tkPicker($('fTk'), f.ticketIds, ()=>{});
+  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f)}, t=>{ f.ticketIds.push(t.id); }); };
+  $('fCom').oninput = e=>f.commentaire = e.target.value;
   $('fPrivOn').onchange = e=>{ $('fPrivW').style.display = e.target.checked ? '' : 'none'; $('fPrivH').style.display = e.target.checked ? 'none' : ''; if(e.target.checked) $('fPriv').focus(); };
   $('fPriv').oninput = e=>f.prive = e.target.value;
   const setDate = d => { f.date = d; if(!f.id){ f.debut = D.entrees.filter(e=>e.date===d && e.fin).map(e=>e.fin).sort().pop() || ''; f.fin = ''; } go('saisie'); };
@@ -1076,8 +1119,8 @@ function pSaisie(m){
     else if(!selectable(f.ref)) err.push('un sous-jalon (ce jalon a des sous-jalons)');
     if(err.length){ $('fErr').innerHTML = '<span style="color:var(--dang)">À compléter : '+err.join(', ')+'.</span>'; return; }
     if(d > 14*60){ $('fErr').innerHTML = '<span style="color:var(--dang)">Durée supérieure à 14 h : vérifiez.</span>'; return; }
-    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:f.envId||'', attenteId:needLink(f.type) ? f.attenteId||'' : '',
-      commentaire:(f.commentaire||'').trim(), prive:(f.prive||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketId:f.ticketId||'', maj:new Date().toISOString()};
+    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:f.envId||'', attenteId:needAtt(f.type) ? f.attenteId||'' : '',
+      commentaire:(f.commentaire||'').trim(), prive:(f.prive||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketIds:f.ticketIds.slice(), maj:new Date().toISOString()};
     const i = D.entrees.findIndex(e=>e.id===rec.id);
     if(i>=0) D.entrees[i] = Object.assign(D.entrees[i], rec); else { rec.cree = rec.maj; D.entrees.push(rec); }
     touch(); toast(i>=0 ? 'Activité mise à jour.' : 'Activité enregistrée : '+hm(d)+'.');
@@ -1095,7 +1138,7 @@ function pSaisie(m){
       '</tbody></table>' : '<div class="empty">Aucune activité saisie ce jour.</div>';
     $('dList').querySelectorAll('[data-ed]').forEach(b=>b.onclick = ()=>edit(b.dataset.ed));
     $('dList').querySelectorAll('[data-dup]').forEach(b=>b.onclick = ()=>{ const e = byId(D.entrees,b.dataset.dup);
-      draft = Object.assign(newDraft(), {date:today(), ref:e.ref, type:e.type, modeId:e.modeId||'', envId:e.envId||'', attenteId:e.attenteId||'', commentaire:e.commentaire, lieuId:e.lieuId, intervIds:(e.intervIds||[]).slice(), ticketId:e.ticketId}); go('saisie'); });
+      draft = Object.assign(newDraft(), {date:today(), ref:e.ref, type:e.type, modeId:e.modeId||'', envId:e.envId||'', attenteId:e.attenteId||'', commentaire:e.commentaire, lieuId:e.lieuId, intervIds:(e.intervIds||[]).slice(), ticketIds:(e.ticketIds||[]).slice()}); go('saisie'); });
     $('dList').querySelectorAll('[data-del]').forEach(b=>b.onclick = ()=>confirmDel('cette activité', ()=>{ D.entrees = D.entrees.filter(e=>e.id!==b.dataset.del); touch(); go('saisie'); }));
   }
   showRes(); chips(); intervs(); list(); info();
@@ -1104,7 +1147,7 @@ function pSaisie(m){
 }
 function edit(id){ const e = byId(D.entrees,id); if(!e) return;
   draft = {id:e.id, date:e.date, debut:e.debut||'', fin:e.fin||'', duree:fdur(e.duree), ref:e.ref, type:e.type, modeId:e.modeId||'', envId:e.envId||'', attenteId:e.attenteId||'',
-    commentaire:e.commentaire||'', prive:e.prive||'', lieuId:e.lieuId||'', intervIds:(e.intervIds||[]).slice(), ticketId:e.ticketId||''}; go('saisie'); }
+    commentaire:e.commentaire||'', prive:e.prive||'', lieuId:e.lieuId||'', intervIds:(e.intervIds||[]).slice(), ticketIds:(e.ticketIds||[]).slice()}; go('saisie'); }
 
 /* ================================================================ filtres (journal et analyses) */
 const fReset = () => ({du:addDays(today(),-30), au:today(), theme:'', projet:'', jalon:'', interv:'', lieu:'', type:'', mode:'', env:'', attente:'', ticket:'', copil:'', q:''});
@@ -1206,15 +1249,15 @@ function pJournal(m){
       picker(box.firstChild, x.ref, p=>{ if(p && selectable(p)){ v = p; end(true); } }); }
     else if(f==='type'){ const tys = D.listes.types.filter(t=>!t.off || t.id===x.type).map(t=>opt(t.id,t.nom,x.type)).join('');
       box.innerHTML = sel('iT', tys)+'<div id="iAW" style="margin-top:4px"><label class="f">En attente de</label>'+sel('iAt', ivOpts(x.attenteId||'', '—'))+'</div>';
-      const sh = () => { q('iAW').style.display = needLink(q('iT').value) ? '' : 'none'; };
-      sh(); q('iT').onchange = ()=>{ sh(); if(!needLink(q('iT').value)) end(true); };
-      commit = () => ({type:q('iT').value, attenteId:needLink(q('iT').value) ? q('iAt').value : ''}); }
+      const sh = () => { q('iAW').style.display = needAtt(q('iT').value) ? '' : 'none'; };
+      sh(); q('iT').onchange = ()=>{ sh(); if(!needAtt(q('iT').value)) end(true); };
+      commit = () => ({type:q('iT').value, attenteId:needAtt(q('iT').value) ? q('iAt').value : ''}); }
     else if(f==='env'){ box.innerHTML = sel('iE', lopts('envs', x.envId||'', '—')); q('iE').onchange = ()=>end(true); commit = () => ({envId:q('iE').value}); }
     else if(f==='mode'){ box.innerHTML = sel('iM', lopts('modes', x.modeId||'', '—')); q('iM').onchange = ()=>end(true); commit = () => ({modeId:q('iM').value}); }
     else if(f==='lieu'){ box.innerHTML = sel('iL', lopts('lieux', x.lieuId||'', '(par défaut)')); q('iL').onchange = ()=>end(true); commit = () => ({lieuId:q('iL').value}); }
-    else if(f==='ticket'){ box.innerHTML = sel('iK', tkOpts(x.ticketId||'')); q('iK').onchange = ()=>end(true); commit = () => ({ticketId:q('iK').value}); }
+    else if(f==='ticket'){ const ids = (x.ticketIds||[]).slice(); box.innerHTML = '<div id="iK" style="min-width:300px"></div>'; tkPicker(q('iK'), ids, ()=>{}); commit = () => ({ticketIds:ids}); }
     else if(f==='interv'){ const ids = (x.intervIds||[]).slice();
-      box.innerHTML = '<div class="chips" style="min-width:220px">'+ivAll().filter(i=>!i.off || ids.includes(i.id)).map(i=>'<span class="chip'+(ids.includes(i.id)?' on':'')+'" data-iv="'+i.id+'">'+esc(i.nom)+'</span>').join('')+'</div>';
+      box.innerHTML = '<div class="chips" style="min-width:220px">'+ivChips(ids)+'</div>';
       box.onclick = ev=>{ const c = ev.target.closest('[data-iv]'); if(!c) return; const k = ids.indexOf(c.dataset.iv); if(k>=0) ids.splice(k,1); else ids.push(c.dataset.iv); c.classList.toggle('on', k<0); };
       commit = () => ({intervIds:ids.slice()}); }
     else if(f==='com'){ box.innerHTML = '<textarea id="iC" rows="3" style="width:100%;min-width:260px"></textarea>'; commit = () => ({commentaire:q('iC').value.trim()}); }
@@ -1317,7 +1360,7 @@ const RDEF = {
       ['Échanges',x=>x.echanges.length ? x.echanges.length+' · dernier '+fr(x.echanges.map(y=>y.date).sort().pop()) : ''],
       ['Lien',x=>/^https?:\/\//i.test(x.lien||'') ? '<a href="'+esc(x.lien)+'" target="_blank" rel="noopener noreferrer" data-stop>'+ic('link')+'</a>' : esc(x.lien||'')],
       ['Heures',x=>hdec(minOf(e=>res(e).tks.includes(x))),'n']],
-    used:x=>D.sj.some(s=>(s.ticketIds||[]).includes(x.id)) || D.entrees.some(e=>e.ticketId===x.id)},
+    used:x=>D.sj.some(s=>(s.ticketIds||[]).includes(x.id)) || D.entrees.some(e=>(e.ticketIds||[]).includes(x.id))},
   copils:{t:'COPIL', one:'COPIL', icon:'users', arr:()=>D.copils, key:'code', fields:[
     ['code','Code','text',1,'ex. COPIL-2027-01'],['date','Date','date'],['instance','Instance','text',0,'COPIL local, COPIL GHT…'],
     ['intervIds','Intervenants présents','intervs'],['autres','Autres participants','text',0,'personnes hors projet, séparées par des virgules'],['objet','Objet / décisions','textarea']],
@@ -1325,19 +1368,20 @@ const RDEF = {
       ['Sous-jalons',x=>D.sj.filter(s=>s.copilId===x.id).map(s=>esc(s.code)).join(', ')],['Heures',x=>hdec(minOf(e=>res(e).cp===x)),'n']],
     used:x=>D.sj.some(s=>s.copilId===x.id)}
 };
-let TK_ED = '';  /* filtre éditeur de la page Tickets ('' tous, '-' sans éditeur), gardé pendant la session */
+let TK_ED = '', TK_HIDE = true;  /* page Tickets, gardés pendant la session : filtre éditeur ('' tous, '-' sans éditeur), masquer les résolus */
 function pRefTab(m, tab){
   const R = RDEF[tab], tk = tab==='tickets';
   let q = '';
   m.innerHTML = head('Pilotage', R.t, '<button class="btn pr" id="rAdd">'+ic('plus')+' Ajouter un '+R.one+'</button>')+
     '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…">'+
     (tk ? '<select id="rEd" style="width:auto">'+opt('','Tous éditeurs',TK_ED)+opt('-','Sans éditeur',TK_ED)+D.listes.editeurs.filter(x=>!x.off || x.id===TK_ED).map(x=>opt(x.id,x.nom,TK_ED)).join('')+'</select>'+
+      '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHideR"'+(TK_HIDE?' checked':'')+' style="width:auto"> Masquer les résolus</label>'+
       '<button class="btn" id="rEdSet" style="display:none"></button>' : '')+
-    '<span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier'+(tab==='jalons'||tab==='sj'?' · l\'étoile ajoute aux favoris de la saisie':'')+'.</span></div>'+
+    (tk ? '' : '<span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier'+(tab==='jalons'||tab==='sj'?' · l\'étoile ajoute aux favoris de la saisie':'')+'.</span>')+'</div>'+
     '<div class="card"><div class="scroll" id="rT"></div></div>';
   function draw(){
     if(tk && TK_ED && TK_ED!=='-' && !byId(D.listes.editeurs,TK_ED)) TK_ED = '';
-    const L = R.arr().filter(x=>!q || norm(JSON.stringify(x)).includes(q)).filter(x=>!tk || !TK_ED || (TK_ED==='-' ? !x.editeurId : x.editeurId===TK_ED)).sort(tab==='tickets' ? (a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}) : cmpCode);
+    const L = R.arr().filter(x=>!q || norm(JSON.stringify(x)).includes(q)).filter(x=>!tk || !TK_ED || (TK_ED==='-' ? !x.editeurId : x.editeurId===TK_ED)).filter(x=>!tk || !TK_HIDE || x.statut!=='Résolu').sort(tab==='tickets' ? (a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}) : cmpCode);
     $('rT').innerHTML = L.length ? '<table><thead><tr>'+R.cols.map(c=>'<th'+(c[2]?' class="n"':'')+'>'+c[0]+'</th>').join('')+'<th></th></tr></thead><tbody>'+
       L.map(x=>'<tr class="clik'+(/Terminé|Abandonné|Clos|Résolu/.test(x.statut||'')?' off':'')+'" data-id="'+x.id+'">'+R.cols.map(c=>'<td'+(c[2]?' class="n"':'')+'>'+c[1](x)+'</td>').join('')+
         '<td class="act"><button class="btn ghost ic dg" data-del="'+x.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>').join('')+'</tbody></table>'
@@ -1353,7 +1397,7 @@ function pRefTab(m, tab){
   }
   $('rQ').oninput = e=>{ q = norm(e.target.value); draw(); };
   $('rAdd').onclick = ()=>refForm(tab, null);
-  if(tk){ $('rEd').onchange = e=>{ TK_ED = e.target.value; draw(); };
+  if(tk){ $('rEd').onchange = e=>{ TK_ED = e.target.value; draw(); }; $('rHideR').onchange = e=>{ TK_HIDE = e.target.checked; draw(); };
     $('rEdSet').onclick = ()=>{ const L = D.tickets.filter(x=>!x.editeurId);
       modal('Attribuer un éditeur', '<div class="fgrid"><div class="full"><p class="lead">'+L.length+' ticket'+(L.length>1?'s':'')+' sans éditeur recevront l\'éditeur choisi. Les tickets qui ont déjà un éditeur ne changent pas.</p></div>'+
         '<div class="full"><label class="f">Éditeur</label><select id="rEdV">'+lopts('editeurs', '', '—')+'</select></div></div>', [['Attribuer', ()=>{ const v = $('rEdV').value;
@@ -1398,7 +1442,7 @@ function refForm(tab, x, preset, done){
     $('r_projetId').onchange = fill; fill(); }
   /* COPIL : intervenants présents (un clic coche ou décoche) */
   if(tab==='copils' && $('r_intervIds')){ const ids = v.intervIds, draw = ()=>{
-      $('r_intervIds').innerHTML = ivAll().filter(x=>!x.off || ids.includes(x.id)).map(x=>'<span class="chip'+(ids.includes(x.id)?' on':'')+'" data-iv="'+x.id+'">'+esc(x.nom)+'</span>').join('') || '<span class="hint">Aucun intervenant dans le référentiel.</span>';
+      $('r_intervIds').innerHTML = ivChips(ids) || '<span class="hint">Aucun intervenant dans le référentiel.</span>';
       $('r_intervIds').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const i = ids.indexOf(c.dataset.iv); if(i>=0) ids.splice(i,1); else ids.push(c.dataset.iv); draw(); }); };
     draw(); }
   /* sous-jalon : tickets liés (ajout par la liste, retrait par la croix) */
@@ -1424,8 +1468,7 @@ function pJalons(m){
   let q = '', hideDone = true;
   const isDone = x => /Terminé|Abandonné/.test(x.statut||'');
   m.innerHTML = head('Pilotage', 'Jalons et sous-jalons', '<button class="btn pr" id="jAdd">'+ic('plus')+' Ajouter un jalon</button>')+
-    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…"><label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHide" checked style="width:auto"> Masquer les terminés</label><span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier · '+ic('plus')+' ajoute un sous-jalon au jalon · '+
-    'l\'étoile ajoute aux favoris de la saisie (un jalon qui a des sous-jalons ne se saisit pas directement).</span></div><div class="card"><div class="scroll" id="rT"></div></div>';
+    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…"><label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHide" checked style="width:auto"> Masquer les terminés</label></div><div class="card"><div class="scroll" id="rT"></div></div>';
   const tkC = x => tkBs(sjTks(x));
   const cpC = x => { const c = byId(D.copils,x.copilId); return c ? esc(c.code) : ''; };
   function draw(){
