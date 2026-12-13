@@ -322,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -410,7 +410,7 @@ const isBlq = e => e.type===TY_BLQ;
 const needLink = t => t===TY_BLQ || t==='ty-corr';
 const needAtt = t => t===TY_BLQ;
 const STATUTS = ['À faire','En cours','Bloqué','Terminé','Abandonné'];
-const STAT_TK = ['Ouvert','En cours','En attente éditeur','En attente client','Clos'];  /* « Résolu » fusionné avec « Clos » en 2.1.0 */
+const STAT_TK = ['Ouvert','En cours','En développement','En attente éditeur','En attente client','Clos'];  /* « Résolu » fusionné avec « Clos » en 2.1.0 */
 const CRIT = ['Basse','Moyenne','Haute','Bloquante'];
 const L = n => ({id:uid(), nom:n});
 function blank(){
@@ -519,7 +519,7 @@ const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
      versions écrites sans que l'une connaisse l'autre (même élément modifié dans deux sessions avant la synchronisation) =
      conflit : la plus récente s'applique, l'autre est gardée dans conf\conflits\<session>.json. Page Conflits : consulter,
      supprimer (identifiant ajouté à « regles » du fichier de la session).
-   - Regroupement : un fichier de session non utilisé depuis le délai choisi dans Réglages (ui.regroupH, 12 h par défaut, commun
+   - Regroupement : un fichier de session non utilisé depuis le délai choisi dans Réglages (ui.regroupMin, 360 min par défaut, commun
      à tous les postes) est repris dans le fichier de la session qui le constate, puis supprimé (avec son fichier de conflits).
      Dernière utilisation : « actif » du fichier (2.3.0), réécrit périodiquement tant que la page est ouverte ; à défaut
      (fichier d'une version antérieure), date du fichier. Une session encore ouverte dont le fichier a été repris le réécrit en entier.
@@ -539,7 +539,7 @@ async function perm(h, ask){ try{ let p = await h.queryPermission({mode:'readwri
 const serial = () => { D.savedAt = new Date().toISOString(); D.appVersion = APP_VERSION; return JSON.stringify(D,null,1); };
 async function writeText(fh, txt){ const w = await fh.createWritable(); await w.write(txt); await w.close(); }
 
-const SESS_FMT = 'suivi-projets-session', CONF_FMT = 'suivi-projets-conflits', SYNC_S = 20, STALE_H = 12, REGROUP_H = [1,4,12,24,72,168,720], NOM_KEY = 'suivi-projets-nom';
+const SESS_FMT = 'suivi-projets-session', CONF_FMT = 'suivi-projets-conflits', SYNC_S = 20, REG_DEF = 360, REG_MIN = 5, NOM_KEY = 'suivi-projets-nom';
 const META = ['format','formatVersion','appVersion','savedAt','postes','migre'];
 const COLLS = ['jalons','sj','tickets','copils','entrees'];
 /* état du mode dossier : me (session : id, nom facultatif, début), ud / cd / bd (dossiers conf\use, conf\conflits, conf\backup),
@@ -690,9 +690,10 @@ async function readOthers(force){
   if(P.myCf.length){ try{ await P.cd.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.metaDirty = true; } }
   return changed;
 }
-/* délai de regroupement (heures), commun à tous les postes (ui.regroupH) ; « actif » réécrit au quart du délai, au plus toutes les heures */
-const regH = () => REGROUP_H.includes(+D.ui.regroupH) ? +D.ui.regroupH : STALE_H;
-const beatMs = () => Math.min(3600000, regH()*3600000/4);
+/* délai de regroupement en minutes, commun à tous les postes (ui.regroupMin, 360 par défaut, 5 au moins ; ui.regroupH en heures en 2.3.0) ;
+   « actif » réécrit au quart du délai, au plus toutes les heures */
+const regM = () => +D.ui.regroupMin >= REG_MIN ? Math.round(+D.ui.regroupMin) : +D.ui.regroupH > 0 ? +D.ui.regroupH*60 : REG_DEF;
+const beatMs = () => Math.min(3600000, regM()*60000/4);
 const lastUse = f => f.actif || f.mt;
 /* Réglages : sessions présentes dans conf\use (cette page, puis les autres de la plus récente à la plus ancienne) */
 function sessTable(){
@@ -700,7 +701,7 @@ function sessTable(){
   const mine = Object.keys(P.mine).length || P.regles.length;
   const rows = [['<b>'+esc(sessNom(P.me.id))+'</b>', mine && P.actif ? dt(P.actif) : '', mine ? 'page ouverte : non regroupée' : 'pas encore de fichier (aucune modification)']]
     .concat(Object.values(P.files).filter(f=>f.id!==P.me.id).sort((a,b)=>lastUse(b)-lastUse(a)).map(f=>{ const u = lastUse(f);
-      return [esc(sessNom(f.id)), dt(u)+(f.actif ? '' : ' <span class="hint">(date du fichier)</span>'), dt(u + regH()*3600000)]; }));
+      return [esc(sessNom(f.id)), dt(u)+(f.actif ? '' : ' <span class="hint">(date du fichier)</span>'), dt(u + regM()*60000)]; }));
   return '<table><thead><tr><th>Session</th><th>Dernière utilisation</th><th>Regroupement prévu</th></tr></thead><tbody>'+
     rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
     '<div class="hint" style="margin-top:4px">Regroupement fait par la première session ouverte après cette date. Les sessions déjà regroupées n\'apparaissent plus : leurs saisies sont dans le fichier d\'une autre session.</div>';
@@ -708,7 +709,7 @@ function sessTable(){
 /* regroupement : fichiers des autres sessions non utilisés depuis le délai repris dans le mien, puis supprimés. Appelé juste après une fusion :
    les conflits entre ces versions et les autres sont déjà relevés ; on garde, par élément, la version la plus récente. */
 async function compact(){
-  const lim = Date.now() - regH()*3600000, use = {};
+  const lim = Date.now() - regM()*60000, use = {};
   Object.values(P.files).forEach(f=>{ use[f.id] = Math.max(use[f.id]||0, lastUse(f)); });
   /* fichier de conflits : dernière utilisation de sa session si son fichier est là */
   const old = Object.entries(P.files).filter(([n,f])=>lastUse(f) < lim), oldCf = Object.entries(P.cf).filter(([n,f])=>Math.max(f.mt, use[f.id]||0) < lim);
@@ -1935,14 +1936,11 @@ function pReglages(m){
    '<div class="card w6"><div class="ch"><h3>'+ic('folder')+'Fichier de données</h3></div><div class="cb">'+
      '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b>. Enregistrement automatique dans le fichier de cette page (<span class="mono">conf\\use\\'+esc(P.me.id)+'.json</span>) ; '+
          'les autres sessions (autres pages, autres postes) sont relues toutes les '+SYNC_S+' s. Une copie par jour des données dans <span class="mono">conf\\backup</span>.</p>'+
-         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Votre nom (facultatif, affiché dans la page Conflits)</label><input type="text" id="uNom" maxlength="60" value="'+esc(P.me.nom)+'"></div><p class="lead">'+
-         'Ne jamais supprimer, renommer ni modifier à la main les fichiers du dossier « conf » (sauf « backup »).</p>'+
-         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Regrouper les sessions non utilisées depuis</label><select id="uReg">'+
-           REGROUP_H.map(h=>opt(String(h), h<24 ? h+' h' : (h/24)+' jour'+(h>24?'s':''), String(regH()))).join('')+'</select>'+
-           '<div class="hint" style="margin-top:4px">Commun à tous les postes. Tant qu\'une page est ouverte sur un poste allumé, sa dernière utilisation est tenue à jour et son fichier n\'est pas regroupé. '+
-           'Un délai court limite le nombre de fichiers dans « conf\\use » ; un délai long garde chaque session à part plus longtemps.</div></div>'+
-         '<div style="margin:0 0 10px" id="uSess"><label class="f">Sessions</label>'+sessTable()+'</div><p class="lead">'
-       : 'Fichier <span class="mono">'+esc(SRC.file)+'</span> ouvert sans lien : « Enregistrer » télécharge le fichier, à remettre sur le partage.')+'</p>'+
+         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Votre nom (facultatif, affiché dans la page Conflits)</label><input type="text" id="uNom" maxlength="60" value="'+esc(P.me.nom)+'"></div>'+
+         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Regrouper les sessions non utilisées depuis (minutes)</label>'+
+           '<input type="number" id="uReg" min="'+REG_MIN+'" step="1" value="'+regM()+'"></div>'+
+         '<div style="margin:0 0 10px" id="uSess"><label class="f">Sessions</label>'+sessTable()+'</div>'
+       : '<p class="lead">Fichier <span class="mono">'+esc(SRC.file)+'</span> ouvert sans lien : « Enregistrer » télécharge le fichier, à remettre sur le partage.</p>')+
      '<p class="lead">'+D.entrees.length+' saisies · '+D.jalons.length+' jalons · '+D.sj.length+' sous-jalons · '+D.tickets.length+' tickets · '+D.copils.length+' COPIL.</p>'+
      '<div class="tools">'+(fsOK?'<button class="btn" id="uDir">'+ic('folder')+' Relier un autre dossier</button>':'')+(SRC.mode==='fs'?'<button class="btn" id="uRel">'+ic('refresh')+' Relire les autres sessions</button>':'')+
        '<button class="btn" id="uJson">Télécharger une copie (.json)</button></div>'+
@@ -1953,7 +1951,9 @@ function pReglages(m){
   m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value || null); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
   if($('uDir')) $('uDir').onclick = linkDir;
   if($('uRel')) $('uRel').onclick = async ()=>{ if(SRC.dirty) await save(); await sync(true); toast('Autres sessions relues.'); };
-  if($('uReg')) $('uReg').onchange = e=>{ D.ui.regroupH = +e.target.value; touch(); toast('Délai de regroupement enregistré pour tous les postes.'); };
+  if($('uReg')) $('uReg').onchange = e=>{ const v = Math.round(+e.target.value);
+    if(!(v >= REG_MIN)){ toast('Délai de '+REG_MIN+' minutes au moins.', true); e.target.value = regM(); return; }
+    D.ui.regroupMin = v; delete D.ui.regroupH; touch(); toast('Délai de regroupement enregistré pour tous les postes.'); };
   if($('uNom')) $('uNom').onchange = e=>{ setNom(e.target.value); toast('Nom enregistré dans ce navigateur.'); };
   $('uJson').onclick = ()=>download(JSON.stringify(D,null,1), 'suivi-projets-copie-'+today()+'.json', 'application/json');
   const prev = ()=>{ $('lgP').innerHTML = D.ui.logo ? '<img src="'+esc(D.ui.logo)+'" alt="" style="height:'+(+D.ui.logoH||30)+'px">' : '<span class="hint" style="color:#fff;opacity:.6">Pas de logo : pastille « SP »</span>'; $('lgDel').disabled = !D.ui.logo; };
