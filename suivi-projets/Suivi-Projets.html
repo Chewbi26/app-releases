@@ -322,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.3.0';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -519,8 +519,10 @@ const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
      versions écrites sans que l'une connaisse l'autre (même élément modifié dans deux sessions avant la synchronisation) =
      conflit : la plus récente s'applique, l'autre est gardée dans conf\conflits\<session>.json. Page Conflits : consulter,
      supprimer (identifiant ajouté à « regles » du fichier de la session).
-   - Regroupement : un fichier de session inchangé depuis 12 h est repris dans le fichier de la session qui le constate, puis
-     supprimé (avec son fichier de conflits). Une session encore ouverte dont le fichier a été repris le réécrit en entier.
+   - Regroupement : un fichier de session non utilisé depuis le délai choisi dans Réglages (ui.regroupH, 12 h par défaut, commun
+     à tous les postes) est repris dans le fichier de la session qui le constate, puis supprimé (avec son fichier de conflits).
+     Dernière utilisation : « actif » du fichier (2.3.0), réécrit périodiquement tant que la page est ouverte ; à défaut
+     (fichier d'une version antérieure), date du fichier. Une session encore ouverte dont le fichier a été repris le réécrit en entier.
    - Les autres sessions sont relues toutes les 20 s et au retour sur la fenêtre ; leurs modifications sont appliquées sans
      recharger la page, quand l'écran n'est pas en cours de modification (fenêtre ouverte, cellule du Journal, champ rempli,
      action dans les 3 s) ; recherches, cases à cocher et défilement sont conservés.
@@ -537,7 +539,7 @@ async function perm(h, ask){ try{ let p = await h.queryPermission({mode:'readwri
 const serial = () => { D.savedAt = new Date().toISOString(); D.appVersion = APP_VERSION; return JSON.stringify(D,null,1); };
 async function writeText(fh, txt){ const w = await fh.createWritable(); await w.write(txt); await w.close(); }
 
-const SESS_FMT = 'suivi-projets-session', CONF_FMT = 'suivi-projets-conflits', SYNC_S = 20, STALE_H = 12, NOM_KEY = 'suivi-projets-nom';
+const SESS_FMT = 'suivi-projets-session', CONF_FMT = 'suivi-projets-conflits', SYNC_S = 20, STALE_H = 12, REGROUP_H = [1,4,12,24,72,168,720], NOM_KEY = 'suivi-projets-nom';
 const META = ['format','formatVersion','appVersion','savedAt','postes','migre'];
 const COLLS = ['jalons','sj','tickets','copils','entrees'];
 /* état du mode dossier : me (session : id, nom facultatif, début), ud / cd / bd (dossiers conf\use, conf\conflits, conf\backup),
@@ -545,7 +547,7 @@ const COLLS = ['jalons','sj','tickets','copils','entrees'];
    regles (conflits supprimés), myCf (conflits relevés), known (par élément : date de la version de chaque session lue),
    snap (par élément : JSON tel qu'affiché, pour trouver ce qui a été modifié), labels (nom affiché de chaque session) */
 const P = {me:null, ud:null, cd:null, bd:null, base:new Map(), baseMt:0, files:{}, cf:{}, mine:{}, regles:[], myCf:[], regAll:new Set(),
-  known:new Map(), snap:new Map(), labels:{}, lastT:0, unsaved:false, metaDirty:false, pending:false, newer:'', lastSync:0, lastInput:0, cfN:0, timer:null};
+  known:new Map(), snap:new Map(), labels:{}, lastT:0, actif:0, unsaved:false, metaDirty:false, pending:false, newer:'', lastSync:0, lastInput:0, cfN:0, timer:null};
 const myNom = () => { try{ return (localStorage.getItem(NOM_KEY)||'').trim(); }catch(e){ return ''; } };
 const sessLabel = s => s.nom || 'session du '+(s.debut ? new Date(s.debut).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : '?');
 const sessNom = id => id==='_base' ? 'données d\'avant 2.0.0' : (P.labels[id] || 'session '+String(id).slice(-4))+(P.me && id===P.me.id ? ' (cette session)' : '');
@@ -638,7 +640,8 @@ async function savePostes(){
   /* noms des sessions dont ce fichier a repris des versions */
   const noms = {}; Object.values(P.mine).forEach(x=>{ if(x && x.p && P.labels[x.p]) noms[x.p] = P.labels[x.p]; });
   await writeText(await P.ud.getFileHandle(P.me.id+'.json',{create:true}), JSON.stringify({format:SESS_FMT, formatVersion:DATA_FORMAT, appVersion:APP_VERSION,
-    session:sess, noms, savedAt:new Date().toISOString(), versions:P.mine, regles:P.regles}));
+    session:sess, noms, savedAt:new Date().toISOString(), actif:new Date().toISOString(), versions:P.mine, regles:P.regles}));
+  P.actif = Date.now();
   P.unsaved = false;
   await backup();
 }
@@ -675,21 +678,40 @@ async function readOthers(force){
       if((+o.formatVersion||0) > DATA_FORMAT){ P.newer = o.appVersion || '?'; continue; }
       Object.entries(o.noms||{}).forEach(([id,l])=>{ if(!P.labels[id]) P.labels[id] = l; });
       P.labels[o.session.id] = sessLabel(o.session);
-      store[n] = fmt===SESS_FMT ? {mt:f.lastModified, size:f.size, id:o.session.id, versions:o.versions||{}, regles:o.regles||[]}
+      store[n] = fmt===SESS_FMT ? {mt:f.lastModified, size:f.size, id:o.session.id, actif:Date.parse(o.actif)||0, versions:o.versions||{}, regles:o.regles||[]}
                                 : {mt:f.lastModified, size:f.size, id:o.session.id, conflits:o.conflits||[]};
       changed = true;
     }
   }
   /* mon fichier repris (et supprimé) par une autre session alors que je suis encore ouverte : je le réécris */
-  if(Object.keys(P.mine).length || P.regles.length){ try{ await P.ud.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.unsaved = true; } }
+  if(Object.keys(P.mine).length || P.regles.length){ try{ await P.ud.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.unsaved = true; }
+    /* page ouverte : dernière utilisation (« actif ») tenue à jour, pour que son fichier ne soit pas regroupé */
+    if(Date.now() - P.actif >= beatMs()) P.unsaved = true; }
   if(P.myCf.length){ try{ await P.cd.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.metaDirty = true; } }
   return changed;
 }
-/* regroupement : fichiers des autres sessions inchangés depuis 12 h repris dans le mien, puis supprimés. Appelé juste après une fusion :
+/* délai de regroupement (heures), commun à tous les postes (ui.regroupH) ; « actif » réécrit au quart du délai, au plus toutes les heures */
+const regH = () => REGROUP_H.includes(+D.ui.regroupH) ? +D.ui.regroupH : STALE_H;
+const beatMs = () => Math.min(3600000, regH()*3600000/4);
+const lastUse = f => f.actif || f.mt;
+/* Réglages : sessions présentes dans conf\use (cette page, puis les autres de la plus récente à la plus ancienne) */
+function sessTable(){
+  const dt = v => v ? new Date(v).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : '';
+  const mine = Object.keys(P.mine).length || P.regles.length;
+  const rows = [['<b>'+esc(sessNom(P.me.id))+'</b>', mine && P.actif ? dt(P.actif) : '', mine ? 'page ouverte : non regroupée' : 'pas encore de fichier (aucune modification)']]
+    .concat(Object.values(P.files).filter(f=>f.id!==P.me.id).sort((a,b)=>lastUse(b)-lastUse(a)).map(f=>{ const u = lastUse(f);
+      return [esc(sessNom(f.id)), dt(u)+(f.actif ? '' : ' <span class="hint">(date du fichier)</span>'), dt(u + regH()*3600000)]; }));
+  return '<table><thead><tr><th>Session</th><th>Dernière utilisation</th><th>Regroupement prévu</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+    '<div class="hint" style="margin-top:4px">Regroupement fait par la première session ouverte après cette date. Les sessions déjà regroupées n\'apparaissent plus : leurs saisies sont dans le fichier d\'une autre session.</div>';
+}
+/* regroupement : fichiers des autres sessions non utilisés depuis le délai repris dans le mien, puis supprimés. Appelé juste après une fusion :
    les conflits entre ces versions et les autres sont déjà relevés ; on garde, par élément, la version la plus récente. */
 async function compact(){
-  const lim = Date.now() - STALE_H*3600000;
-  const old = Object.entries(P.files).filter(([n,f])=>f.mt < lim), oldCf = Object.entries(P.cf).filter(([n,f])=>f.mt < lim);
+  const lim = Date.now() - regH()*3600000, use = {};
+  Object.values(P.files).forEach(f=>{ use[f.id] = Math.max(use[f.id]||0, lastUse(f)); });
+  /* fichier de conflits : dernière utilisation de sa session si son fichier est là */
+  const old = Object.entries(P.files).filter(([n,f])=>lastUse(f) < lim), oldCf = Object.entries(P.cf).filter(([n,f])=>Math.max(f.mt, use[f.id]||0) < lim);
   if(!old.length && !oldCf.length) return;
   for(const [n,f] of old){
     for(const k in f.versions){ const x = f.versions[k]; if(!x) continue; const y = P.mine[k];
@@ -1914,7 +1936,12 @@ function pReglages(m){
      '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b>. Enregistrement automatique dans le fichier de cette page (<span class="mono">conf\\use\\'+esc(P.me.id)+'.json</span>) ; '+
          'les autres sessions (autres pages, autres postes) sont relues toutes les '+SYNC_S+' s. Une copie par jour des données dans <span class="mono">conf\\backup</span>.</p>'+
          '<div style="max-width:360px;margin:0 0 10px"><label class="f">Votre nom (facultatif, affiché dans la page Conflits)</label><input type="text" id="uNom" maxlength="60" value="'+esc(P.me.nom)+'"></div><p class="lead">'+
-         'Ne jamais supprimer, renommer ni modifier à la main les fichiers du dossier « conf » (sauf « backup »).'
+         'Ne jamais supprimer, renommer ni modifier à la main les fichiers du dossier « conf » (sauf « backup »).</p>'+
+         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Regrouper les sessions non utilisées depuis</label><select id="uReg">'+
+           REGROUP_H.map(h=>opt(String(h), h<24 ? h+' h' : (h/24)+' jour'+(h>24?'s':''), String(regH()))).join('')+'</select>'+
+           '<div class="hint" style="margin-top:4px">Commun à tous les postes. Tant qu\'une page est ouverte sur un poste allumé, sa dernière utilisation est tenue à jour et son fichier n\'est pas regroupé. '+
+           'Un délai court limite le nombre de fichiers dans « conf\\use » ; un délai long garde chaque session à part plus longtemps.</div></div>'+
+         '<div style="margin:0 0 10px" id="uSess"><label class="f">Sessions</label>'+sessTable()+'</div><p class="lead">'
        : 'Fichier <span class="mono">'+esc(SRC.file)+'</span> ouvert sans lien : « Enregistrer » télécharge le fichier, à remettre sur le partage.')+'</p>'+
      '<p class="lead">'+D.entrees.length+' saisies · '+D.jalons.length+' jalons · '+D.sj.length+' sous-jalons · '+D.tickets.length+' tickets · '+D.copils.length+' COPIL.</p>'+
      '<div class="tools">'+(fsOK?'<button class="btn" id="uDir">'+ic('folder')+' Relier un autre dossier</button>':'')+(SRC.mode==='fs'?'<button class="btn" id="uRel">'+ic('refresh')+' Relire les autres sessions</button>':'')+
@@ -1926,6 +1953,7 @@ function pReglages(m){
   m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value || null); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
   if($('uDir')) $('uDir').onclick = linkDir;
   if($('uRel')) $('uRel').onclick = async ()=>{ if(SRC.dirty) await save(); await sync(true); toast('Autres sessions relues.'); };
+  if($('uReg')) $('uReg').onchange = e=>{ D.ui.regroupH = +e.target.value; touch(); toast('Délai de regroupement enregistré pour tous les postes.'); };
   if($('uNom')) $('uNom').onchange = e=>{ setNom(e.target.value); toast('Nom enregistré dans ce navigateur.'); };
   $('uJson').onclick = ()=>download(JSON.stringify(D,null,1), 'suivi-projets-copie-'+today()+'.json', 'application/json');
   const prev = ()=>{ $('lgP').innerHTML = D.ui.logo ? '<img src="'+esc(D.ui.logo)+'" alt="" style="height:'+(+D.ui.logoH||30)+'px">' : '<span class="hint" style="color:#fff;opacity:.6">Pas de logo : pastille « SP »</span>'; $('lgDel').disabled = !D.ui.logo; };
