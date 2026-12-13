@@ -8,7 +8,7 @@
    Suivi Projets : temps passé par projet, thème, jalon, ticket et COPIL.
    Charte reprise de « Matrice d'Habilitations » (mise en page A1 · Latéral).
    Tout est dans ce fichier : aucune ressource n'est chargée depuis Internet.
-   Les données sont dans un fichier .json rangé dans un dossier réseau à droits restreints.
+   Les données sont dans un dossier à droits restreints : un socle .json et un fichier par poste (postes\).
    ========================================================================== */
 :root{
   --bg:#f6f8fb; --card:#fff; --ink:#182433; --ink2:#49566c; --ink3:#667382;
@@ -321,8 +321,8 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '1.0.18';
-const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 7, DFILE = 'suivi-projets.json';
+const APP_VERSION = '2.0.0';
+const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -394,7 +394,7 @@ function parseDur(s){
 
 /* ---------------------------------------------------------------- données */
 let D = null;
-const SRC = {mode:null, dir:null, fh:null, file:DFILE, lastMod:0, savedAt:'', dirty:false, err:''};
+const SRC = {mode:null, dir:null, fh:null, file:DFILE, savedAt:'', dirty:false, rev:0, err:''};
 /* types d'activité et modes de contact : listes du référentiel. Les types de départ ont un identifiant fixe :
    « ty-blq » (Blocage) alimente les indicateurs de blocage, il ne peut pas être supprimé. */
 const TY_BLQ = 'ty-blq', TY_DEF = 'ty-action';
@@ -501,7 +501,26 @@ const tkBs = L => L.map(t=>'<span class="b q" title="'+esc(t.titre||'')+'">'+esc
 const refLabel = e => { const r = res(e); return r.sj ? sLabel(r.sj) : (r.j ? jLabel(r.j) : '(sans jalon)'); };
 const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
 
-/* ---------------------------------------------------------------- enregistrement */
+/* ---------------------------------------------------------------- enregistrement
+   Mode dossier (Edge, Chrome), depuis 2.0.0 : un fichier par session (page ouverte), aucun fichier écrit par deux sessions.
+   Dossier des données : suivi-projets.json et conf\ (use\, conflits\, backup\).
+   - suivi-projets.json : socle, c'est-à-dire les données au passage en 2.0.0 (marqué « postes » : les versions 1.0.x le
+     refusent). Il n'est plus réécrit ensuite, sauf s'il est remplacé par un fichier d'avant 2.0.0.
+   - conf\use\<session>.json : chaque page ouverte a son identifiant de session et n'écrit que son fichier, créé à sa première
+     modification. Pour chaque élément modifié (activité, jalon, sous-jalon, ticket, COPIL, valeur du référentiel, favori,
+     réglages, ordre d'une liste) : la dernière version (v, null = supprimé), sa date (t, en ms), les versions des autres
+     sessions connues alors (vu) et, pour une version reprise d'une autre session, sa session d'origine (p).
+   - Lecture : socle + fichiers de toutes les sessions ; pour chaque élément, la version la plus récente l'emporte. Deux
+     versions écrites sans que l'une connaisse l'autre (même élément modifié dans deux sessions avant la synchronisation) =
+     conflit : la plus récente s'applique, l'autre est gardée dans conf\conflits\<session>.json. Page Conflits : consulter,
+     supprimer (identifiant ajouté à « regles » du fichier de la session).
+   - Regroupement : un fichier de session inchangé depuis 12 h est repris dans le fichier de la session qui le constate, puis
+     supprimé (avec son fichier de conflits). Une session encore ouverte dont le fichier a été repris le réécrit en entier.
+   - Les autres sessions sont relues toutes les 20 s et au retour sur la fenêtre ; leurs modifications sont appliquées sans
+     recharger la page, quand l'écran n'est pas en cours de modification (fenêtre ouverte, cellule du Journal, champ rempli,
+     action dans les 3 s) ; recherches, cases à cocher et défilement sont conservés.
+   - conf\backup : copie du fichier d'avant 2.0.0, et une copie des données complètes par jour.
+   Autres navigateurs, fichier ouvert sans lien : un seul fichier, téléchargé à chaque enregistrement. */
 function idb(){ return new Promise((ok,ko)=>{ const r = indexedDB.open('suivi-projets',1);
   r.onupgradeneeded = ()=>r.result.createObjectStore('h'); r.onsuccess = ()=>ok(r.result); r.onerror = ()=>ko(r.error); }); }
 async function idbGet(k){ try{ const db = await idb(); return await new Promise(ok=>{ const q = db.transaction('h').objectStore('h').get(k);
@@ -511,49 +530,239 @@ async function idbSet(k,v){ try{ const db = await idb(); await new Promise(ok=>{
 async function perm(h, ask){ try{ let p = await h.queryPermission({mode:'readwrite'});
   if(p!=='granted' && ask) p = await h.requestPermission({mode:'readwrite'}); return p==='granted'; }catch(e){ return false; } }
 const serial = () => { D.savedAt = new Date().toISOString(); D.appVersion = APP_VERSION; return JSON.stringify(D,null,1); };
+async function writeText(fh, txt){ const w = await fh.createWritable(); await w.write(txt); await w.close(); }
 
-let saveT = null, saving = false;
-function touch(){ SRC.dirty = true; status(); if(SRC.mode==='fs'){ clearTimeout(saveT); saveT = setTimeout(save, 900); } }
-async function save(force){
-  if(SRC.mode!=='fs'){ download(serial(), SRC.file, 'application/json'); SRC.dirty = false; SRC.savedAt = D.savedAt; status(); toast('Fichier téléchargé : remettez-le à la place de l\'ancien sur le partage.'); return; }
-  if(saving){ clearTimeout(saveT); saveT = setTimeout(save, 600); return; }
-  saving = true; status('wait');
-  try{
-    const f = await SRC.fh.getFile();
-    if(!force && SRC.lastMod && f.lastModified !== SRC.lastMod){ saving = false; conflict(f); return; }
-    await backup(f);
-    const txt = serial(), w = await SRC.fh.createWritable(); await w.write(txt); await w.close();
-    SRC.lastMod = (await SRC.fh.getFile()).lastModified; SRC.savedAt = D.savedAt; SRC.dirty = false; SRC.err = '';
-  }catch(e){ SRC.err = e.message||String(e); toast('Enregistrement impossible : '+SRC.err, true); }
-  saving = false; status();
+const SESS_FMT = 'suivi-projets-session', CONF_FMT = 'suivi-projets-conflits', SYNC_S = 20, STALE_H = 12, NOM_KEY = 'suivi-projets-nom';
+const META = ['format','formatVersion','appVersion','savedAt','postes','migre'];
+const COLLS = ['jalons','sj','tickets','copils','entrees'];
+/* état du mode dossier : me (session : id, nom facultatif, début), ud / cd / bd (dossiers conf\use, conf\conflits, conf\backup),
+   base (socle découpé), files / cf (fichiers des autres sessions et leurs conflits, par nom), mine (versions de mon fichier),
+   regles (conflits supprimés), myCf (conflits relevés), known (par élément : date de la version de chaque session lue),
+   snap (par élément : JSON tel qu'affiché, pour trouver ce qui a été modifié), labels (nom affiché de chaque session) */
+const P = {me:null, ud:null, cd:null, bd:null, base:new Map(), baseMt:0, files:{}, cf:{}, mine:{}, regles:[], myCf:[], regAll:new Set(),
+  known:new Map(), snap:new Map(), labels:{}, lastT:0, unsaved:false, metaDirty:false, pending:false, newer:'', lastSync:0, lastInput:0, cfN:0, timer:null};
+const myNom = () => { try{ return (localStorage.getItem(NOM_KEY)||'').trim(); }catch(e){ return ''; } };
+const sessLabel = s => s.nom || 'session du '+(s.debut ? new Date(s.debut).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : '?');
+const sessNom = id => id==='_base' ? 'données d\'avant 2.0.0' : (P.labels[id] || 'session '+String(id).slice(-4))+(P.me && id===P.me.id ? ' (cette session)' : '');
+
+/* données <-> éléments : clé « collection:id », « listes.<liste>:id », « fav:<valeur> », « x:<clé> » (ui, defauts…), « #<collection> » (ordre) */
+function split(o){
+  const m = new Map();
+  const arr = (pre, a) => { const ids = [], seen = new Set();
+    (a||[]).forEach(x=>{ if(!x || typeof x!=='object') return; if(!x.id || seen.has(x.id)) x.id = uid(); seen.add(x.id); ids.push(x.id); m.set(pre+':'+x.id, x); });
+    m.set('#'+pre, ids); };
+  COLLS.forEach(k=>arr(k, o[k]));
+  Object.keys(o.listes||{}).forEach(k=>arr('listes.'+k, o.listes[k]));
+  const fv = []; (o.favoris||[]).forEach(v=>{ if(!fv.includes(v)){ fv.push(v); m.set('fav:'+v, true); } }); m.set('#favoris', fv);
+  Object.keys(o).forEach(k=>{ if(!META.includes(k) && !COLLS.includes(k) && k!=='listes' && k!=='favoris') m.set('x:'+k, o[k]); });
+  return m;
 }
-/* une copie du fichier tel qu'il était, une fois par jour, dans le sous-dossier « sauvegardes » */
-async function backup(f){
-  if(!SRC.dir) return;
-  try{ const name = DFILE.replace('.json','')+'-'+today()+'.json';
-    const bd = await SRC.dir.getDirectoryHandle('sauvegardes',{create:true});
-    try{ await bd.getFileHandle(name); return; }catch(e){}
-    const h = await bd.getFileHandle(name,{create:true}), w = await h.createWritable(); await w.write(await f.text()); await w.close();
+function join(m){
+  const o = {format:FORMAT, formatVersion:DATA_FORMAT, listes:{}}, G = {};
+  for(const [k,v] of m){
+    if(k[0]==='#') continue;
+    if(k.startsWith('x:')){ o[k.slice(2)] = v; continue; }
+    const i = k.indexOf(':'), pre = k.startsWith('fav:') ? 'favoris' : k.slice(0,i), id = k.slice(i+1);
+    (G[pre] = G[pre] || new Map()).set(id, pre==='favoris' ? id : v);
+  }
+  const ordered = pre => { const g = G[pre] || new Map(), out = [];
+    (m.get('#'+pre) || []).forEach(id=>{ if(g.has(id)){ out.push(g.get(id)); g.delete(id); } }); g.forEach(v=>out.push(v)); return out; };
+  COLLS.forEach(k=>o[k] = ordered(k));
+  const L = new Set(Object.keys(G).concat([...m.keys()].filter(k=>k[0]==='#').map(k=>k.slice(1))));
+  L.forEach(pre=>{ if(pre.startsWith('listes.')) o.listes[pre.slice(7)] = ordered(pre); });
+  o.favoris = ordered('favoris');
+  return JSON.parse(JSON.stringify(o));
+}
+/* versions par session d'origine (p, sinon la session du fichier) ; pour une même origine et un même élément, la plus récente */
+function sources(){
+  const S = {};
+  const add = (fid, V) => { for(const k in V){ const x = V[k]; if(!x) continue;
+    const id = x.p || fid, s = S[id] || (S[id] = {id, v:{}}), y = s.v[k]; if(!y || x.t > y.t) s.v[k] = x; } };
+  Object.values(P.files).forEach(f=>add(f.id, f.versions));
+  add(P.me.id, P.mine);
+  return Object.values(S);
+}
+const regd = id => P.regles.includes(id) || P.regAll.has(id);
+function cfAll(){ const all = new Map();
+  P.myCf.concat(...Object.values(P.cf).map(f=>f.conflits||[])).forEach(c=>{ if(c && c.id && !regd(c.id) && !all.has(c.id)) all.set(c.id, c); });
+  return [...all.values()].sort((a,b)=>(b.ecarte.t||0)-(a.ecarte.t||0)); }
+/* fusion : données affichées ; conflits nouveaux ajoutés à myCf */
+function merge(){
+  const src = sources(), keys = new Set(P.base.keys()), out = new Map(), known = new Map(), found = [];
+  src.forEach(s=>Object.keys(s.v).forEach(k=>keys.add(k)));
+  for(const k of keys){
+    const C = []; if(P.base.has(k)) C.push({p:'_base', t:0, v:P.base.get(k), vu:{}});
+    src.forEach(s=>{ const x = s.v[k]; if(x) C.push({p:s.id, t:+x.t||0, v:x.v==null?null:x.v, vu:x.vu||{}}); });
+    let w = C[0]; C.forEach(c=>{ if(c.t > w.t || (c.t===w.t && c.p > w.p)) w = c; });
+    const kn = {}; C.forEach(c=>{ if(c.p!=='_base') kn[c.p] = c.t; }); known.set(k, kn);
+    if(w.v!=null) out.set(k, w.v);
+    if(k[0]==='#') continue;  /* ordre d'une liste : le plus récent s'applique, les éléments absents vont à la fin */
+    const ws = JSON.stringify(w.v);
+    C.forEach(c=>{ if(c===w || c.p==='_base' || (+w.vu[c.p]||0) >= c.t || JSON.stringify(c.v)===ws) return;
+      found.push({id:k+'|'+c.p+'@'+c.t, cle:k, detecte:new Date().toISOString(), par:P.me.id,
+        garde:{p:w.p, nom:P.labels[w.p]||'', t:w.t, v:w.v}, ecarte:{p:c.p, nom:P.labels[c.p]||'', t:c.t, v:c.v}}); });
+  }
+  P.regAll = new Set(); Object.values(P.files).forEach(f=>(f.regles||[]).forEach(id=>P.regAll.add(id)));
+  const n0 = P.myCf.length; P.myCf = P.myCf.filter(c=>!regd(c.id)); if(P.myCf.length!==n0) P.metaDirty = true;
+  const have = new Set(P.myCf.concat(...Object.values(P.cf).map(f=>f.conflits||[])).map(c=>c && c.id));
+  const fresh = found.filter(c=>!have.has(c.id) && !regd(c.id));
+  if(fresh.length){ P.myCf.push(...fresh); P.metaDirty = true; }
+  P.known = known;
+  const o = check(join(out));
+  P.snap = new Map(); for(const [k,v] of split(o)) P.snap.set(k, JSON.stringify(v));
+  return o;
+}
+/* mes modifications depuis la dernière fusion -> mon fichier de session (et mes conflits) */
+async function savePostes(){
+  const cur = split(D), now = Date.now();
+  let n = 0;
+  const put = (k, v) => { const kn = P.known.get(k) || {}; let t = Math.max(now, P.lastT+1);
+    Object.values(kn).forEach(x=>{ if(x >= t) t = x+1; }); P.lastT = t;
+    const vu = Object.assign({}, kn); delete vu[P.me.id];
+    P.mine[k] = {t, v, vu}; P.known.set(k, Object.assign({}, kn, {[P.me.id]:t})); n++; };
+  for(const [k,v] of cur){ const s = JSON.stringify(v); if(P.snap.get(k)!==s){ put(k, JSON.parse(s)); P.snap.set(k, s); } }
+  for(const k of [...P.snap.keys()]) if(!cur.has(k)){ put(k, null); P.snap.delete(k); }
+  if(n) P.unsaved = true;
+  if(!P.unsaved && !P.metaDirty) return;
+  const sess = {id:P.me.id, nom:P.me.nom, debut:P.me.debut};
+  if(P.metaDirty){
+    await writeText(await P.cd.getFileHandle(P.me.id+'.json',{create:true}), JSON.stringify({format:CONF_FMT, formatVersion:DATA_FORMAT, appVersion:APP_VERSION,
+      session:sess, savedAt:new Date().toISOString(), conflits:P.myCf}, null, 1));
+    P.metaDirty = false; P.unsaved = true;
+  }
+  /* noms des sessions dont ce fichier a repris des versions */
+  const noms = {}; Object.values(P.mine).forEach(x=>{ if(x && x.p && P.labels[x.p]) noms[x.p] = P.labels[x.p]; });
+  await writeText(await P.ud.getFileHandle(P.me.id+'.json',{create:true}), JSON.stringify({format:SESS_FMT, formatVersion:DATA_FORMAT, appVersion:APP_VERSION,
+    session:sess, noms, savedAt:new Date().toISOString(), versions:P.mine, regles:P.regles}));
+  P.unsaved = false;
+  await backup();
+}
+/* une copie par jour des données complètes, dans conf\backup (fichier lisible seul, par « Ouvrir un fichier sans le relier ») */
+async function backup(){
+  try{ const name = DFILE.replace(/\.json$/i,'')+'-'+today()+'.json';
+    try{ await P.bd.getFileHandle(name); return; }catch(e){}
+    const o = JSON.parse(JSON.stringify(D)); o.savedAt = new Date().toISOString(); o.appVersion = APP_VERSION;
+    await writeText(await P.bd.getFileHandle(name,{create:true}), JSON.stringify(o, null, 1));
   }catch(e){}
 }
-function conflict(f){
-  modal('Le fichier a été modifié ailleurs', '<div class="cb"><p class="lead">Le fichier de données a été enregistré depuis un autre poste ou une autre fenêtre le <b>'+
-    esc(new Date(f.lastModified).toLocaleString('fr-FR'))+'</b>, après son ouverture ici.</p><p class="lead">Recharger affiche la version du partage '+
-    '(les modifications faites ici depuis le dernier enregistrement sont perdues). Écraser remplace la version du partage par celle-ci.</p></div>',
-    [['Recharger', async ()=>{ await reopen(); }], ['Écraser', ()=>save(true), 'dg']]);
-  status();
+/* socle : un fichier d'avant 2.0.0 (ou remplacé par une version 1.0.x) est copié dans conf\backup puis marqué « postes » */
+async function loadBase(force){
+  const f = await SRC.fh.getFile(); if(!force && f.lastModified===P.baseMt) return false;
+  const txt = await f.text(); let o = check(JSON.parse(txt));
+  if(!o.postes){
+    await writeText(await P.bd.getFileHandle(SRC.file.replace(/\.json$/i,'')+'-avant-'+APP_VERSION+'-'+stamp(new Date())+'.json',{create:true}), txt);
+    o.postes = true; o.migre = {le:new Date().toISOString(), session:P.me.id, app:APP_VERSION}; o.appVersion = APP_VERSION; o.savedAt = o.migre.le;
+    await writeText(SRC.fh, JSON.stringify(o,null,1));
+  }
+  P.base = split(o); P.baseMt = (await SRC.fh.getFile()).lastModified; return true;
 }
-async function reopen(){ const f = await SRC.fh.getFile(); start(await f.text(), Object.assign({}, SRC, {lastMod:f.lastModified})); toast('Version du partage rechargée.'); }
+async function readDir(dh, skip){ const r = []; for await (const [n,h] of dh.entries()) if(h.kind==='file' && /\.json$/i.test(n) && n!==skip) r.push([n,h]); return r; }
+/* fichiers des autres sessions et leurs conflits : relus seulement s'ils ont changé ; un fichier illisible (en cours de copie) est relu au
+   passage suivant ; un fichier disparu garde son dernier contenu pendant la session (ses versions sont aussi dans le fichier qui l'a repris) */
+async function readOthers(force){
+  let changed = false;
+  for(const [dh, store, fmt] of [[P.ud, P.files, SESS_FMT], [P.cd, P.cf, CONF_FMT]]){
+    for(const [n,h] of await readDir(dh, P.me.id+'.json')){
+      const f = await h.getFile(), c = store[n];
+      if(!force && c && c.mt===f.lastModified && c.size===f.size) continue;
+      let o; try{ o = JSON.parse(await f.text()); }catch(e){ continue; }
+      if(!o || o.format!==fmt || !o.session || !o.session.id) continue;
+      if((+o.formatVersion||0) > DATA_FORMAT){ P.newer = o.appVersion || '?'; continue; }
+      Object.entries(o.noms||{}).forEach(([id,l])=>{ if(!P.labels[id]) P.labels[id] = l; });
+      P.labels[o.session.id] = sessLabel(o.session);
+      store[n] = fmt===SESS_FMT ? {mt:f.lastModified, size:f.size, id:o.session.id, versions:o.versions||{}, regles:o.regles||[]}
+                                : {mt:f.lastModified, size:f.size, id:o.session.id, conflits:o.conflits||[]};
+      changed = true;
+    }
+  }
+  /* mon fichier repris (et supprimé) par une autre session alors que je suis encore ouverte : je le réécris */
+  if(Object.keys(P.mine).length || P.regles.length){ try{ await P.ud.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.unsaved = true; } }
+  if(P.myCf.length){ try{ await P.cd.getFileHandle(P.me.id+'.json'); }catch(e){ if(e.name==='NotFoundError') P.metaDirty = true; } }
+  return changed;
+}
+/* regroupement : fichiers des autres sessions inchangés depuis 12 h repris dans le mien, puis supprimés. Appelé juste après une fusion :
+   les conflits entre ces versions et les autres sont déjà relevés ; on garde, par élément, la version la plus récente. */
+async function compact(){
+  const lim = Date.now() - STALE_H*3600000;
+  const old = Object.entries(P.files).filter(([n,f])=>f.mt < lim), oldCf = Object.entries(P.cf).filter(([n,f])=>f.mt < lim);
+  if(!old.length && !oldCf.length) return;
+  for(const [n,f] of old){
+    for(const k in f.versions){ const x = f.versions[k]; if(!x) continue; const y = P.mine[k];
+      if(!y || x.t > y.t) P.mine[k] = Object.assign({}, x, {p:x.p || f.id}); }
+    (f.regles||[]).forEach(id=>{ if(!P.regles.includes(id)) P.regles.push(id); });
+  }
+  const have = new Set(P.myCf.map(c=>c.id));
+  for(const [n,f] of oldCf) (f.conflits||[]).forEach(c=>{ if(c && c.id && !have.has(c.id) && !regd(c.id)){ P.myCf.push(c); have.add(c.id); } });
+  if(oldCf.length) P.metaDirty = true;
+  P.unsaved = true;
+  await savePostes();
+  for(const [n] of old){ try{ await P.ud.removeEntry(n); }catch(e){} delete P.files[n]; }
+  for(const [n] of oldCf){ try{ await P.cd.removeEntry(n); }catch(e){} delete P.cf[n]; }
+}
+let saveT = null, IOQ = Promise.resolve();
+const io = fn => (IOQ = IOQ.then(fn, fn));
+function touch(){ SRC.dirty = true; SRC.rev = (SRC.rev||0)+1; status(); if(SRC.mode==='fs'){ clearTimeout(saveT); saveT = setTimeout(save, 900); } }
+function save(){
+  if(SRC.mode!=='fs'){ download(serial(), SRC.file, 'application/json'); SRC.dirty = false; SRC.savedAt = D.savedAt; status(); toast('Fichier téléchargé : remettez-le à la place de l\'ancien sur le partage.'); return Promise.resolve(); }
+  clearTimeout(saveT);
+  return io(async ()=>{
+    if(SRC.mode!=='fs' || !D) return;
+    const rev = SRC.rev; status('wait');
+    try{ await savePostes(); if(SRC.rev===rev) SRC.dirty = false; SRC.savedAt = new Date().toISOString(); SRC.err = ''; }
+    catch(e){ SRC.err = e.message||String(e); toast('Enregistrement impossible : '+SRC.err, true); }
+    status(); nav();
+  });
+}
+/* écran en cours de modification (fenêtre ouverte, cellule du Journal, action dans les 3 dernières secondes, champ actif déjà rempli) :
+   on n'y remplace pas les données. Un champ actif vide (curseur placé d'office dans la saisie) ne bloque pas. */
+const editing = () => { const a = document.activeElement;
+  return $('ov').classList.contains('on') || !!document.querySelector('.iedb') || Date.now()-P.lastInput < 3000 ||
+    !!(a && $('main').contains(a) && (a.tagName==='SELECT' || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|range|button)$/.test(a.type) && a.value))); };
+['keydown','pointerdown'].forEach(t=>document.addEventListener(t, ()=>{ P.lastInput = Date.now(); }, true));
+function sync(force){
+  if(SRC.mode!=='fs') return Promise.resolve();
+  return io(async ()=>{
+    if(SRC.mode!=='fs' || !P.me) return;
+    let ch = false;
+    try{ ch = (await loadBase(force)) | (await readOthers(force)); P.lastSync = Date.now(); }
+    catch(e){ console.error(e); if(force) toast('Lecture des autres sessions impossible : '+(e.message||e), true); }
+    if((ch || P.pending || force) && apply()){ try{ await compact(); }catch(e){ console.error(e); } }
+    if(P.metaDirty || P.unsaved || SRC.dirty) save();  /* dont reprise après un enregistrement en échec ou un fichier repris */
+  });
+}
+/* applique les données fusionnées sans recharger la page ; renvoie false si l'écran est en cours de modification (nouvel essai dans 3 s) */
+let REFRESH = false;
+function apply(){
+  if(SRC.dirty || editing()){ P.pending = true; clearTimeout(P.retry); P.retry = setTimeout(()=>sync(), 3000); return false; }
+  P.pending = false;
+  const before = JSON.stringify(D), o = merge();
+  D = o;
+  if(JSON.stringify(D)!==before) redraw();
+  cfNote(); status();
+  return true;
+}
+/* même page redessinée : recherches et cases gardées (KEEP), défilement de la page et des tableaux rétabli */
+function redraw(){
+  const y = window.scrollY, sc = [...document.querySelectorAll('#main .scroll')].map(e=>[e.scrollTop, e.scrollLeft]);
+  REFRESH = true; try{ applyUi(); go(PAGE || 'saisie'); } finally{ REFRESH = false; }
+  window.scrollTo(0, y); document.querySelectorAll('#main .scroll').forEach((e,i)=>{ if(sc[i]){ e.scrollTop = sc[i][0]; e.scrollLeft = sc[i][1]; } });
+}
+/* conflits : badge du menu, message quand il en apparaît */
+function cfNote(){ const n = SRC.mode==='fs' ? cfAll().length : 0;
+  if(n > P.cfN) toast('Conflit de saisie : '+(n-P.cfN)+' élément(s) modifié(s) dans deux sessions avant la synchronisation. La version la plus récente est appliquée, l\'autre est gardée (menu Conflits).', true);
+  P.cfN = n; nav(); }
 function status(w){
   const s = $('saveinfo'); if(!s || !D) return;
   const dot = w==='wait' ? 'wait' : SRC.err ? 'ko' : SRC.dirty ? 'wait' : 'on';
-  const where = SRC.mode==='fs' ? (SRC.dir ? SRC.dir.name+' › ' : '')+SRC.file : SRC.file+' (téléchargement)';
+  const where = SRC.mode==='fs' ? (SRC.dir ? SRC.dir.name+' › ' : '')+'conf › use › '+P.me.id+'.json'+
+      (P.lastSync ? ' · autres sessions lues à '+new Date(P.lastSync).toLocaleTimeString('fr-FR') : '') : SRC.file+' (téléchargement)';
   const when = SRC.savedAt ? new Date(SRC.savedAt).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : 'jamais';
   s.innerHTML = '<span class="sdot '+dot+'"></span><span title="'+esc(where)+'">'+(SRC.err ? '<b style="color:var(--dang)">Erreur d\'enregistrement</b>' :
+    P.newer && SRC.mode==='fs' ? '<b style="color:var(--dang)">Une session utilise la version '+esc(P.newer)+' : mettez à jour</b>' :
     SRC.dirty ? '<b>Modifications non enregistrées</b>' : 'Enregistré · <b>'+esc(when)+'</b>')+'</span>';
   $('saveBtn').classList.toggle('pr', SRC.dirty && SRC.mode!=='fs');
 }
-window.addEventListener('beforeunload', e=>{ if(SRC.dirty){ e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e=>{ if(SRC.dirty || P.unsaved){ e.preventDefault(); e.returnValue = ''; } });
 function download(data, name, type){
   const b = data instanceof Blob ? data : new Blob([data],{type:type||'application/octet-stream'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.appendChild(a); a.click();
@@ -563,9 +772,11 @@ function download(data, name, type){
 /* ---------------------------------------------------------------- démarrage */
 function start(raw, src){
   let o;
-  try{ o = check(typeof raw==='string' ? JSON.parse(raw) : raw); }
+  try{ o = typeof raw==='string' ? JSON.parse(raw) : raw;
+    if(o && o.postes && src.mode!=='fs') throw new Error('ce suivi est partagé entre plusieurs sessions (dossier « conf ») : ouvrez son dossier avec Edge ou Chrome (« Relier un dossier »).');
+    o = check(o); }
   catch(e){ bootScreen('<div class="boot-err">'+esc((src.file?src.file+' : ':'')+(e instanceof SyntaxError ? 'fichier illisible (JSON invalide).' : e.message))+'</div>'); return; }
-  D = o; Object.assign(SRC, src, {savedAt:o.savedAt||'', dirty:!!src.dirty, err:''});
+  D = o; Object.assign(SRC, src, {savedAt:src.savedAt||o.savedAt||'', dirty:!!src.dirty, err:''});
   if($('boot')) $('boot').style.display = 'none';
   applyUi(); go(PAGE || 'saisie');
 }
@@ -574,19 +785,42 @@ async function dataHandle(d){ for(const n of [DFILE, 'suivi-projet-dpi.json']){ 
 async function linkDir(){
   let d; try{ d = await window.showDirectoryPicker({id:'suivi-projets', mode:'readwrite'}); }catch(e){ return; }
   if(!await perm(d,true)){ bootScreen('<div class="boot-err">Le navigateur n\'a pas obtenu le droit d\'écrire dans ce dossier.</div>'); return; }
+  if(SRC.mode==='fs' && D){ if(SRC.dirty || P.unsaved) await save(); clearInterval(P.timer); SRC.mode = null; }
   let [fh, name] = await dataHandle(d);
   if(!fh){
     if(!confirm('Le dossier « '+d.name+' » ne contient pas de fichier '+DFILE+'.\nCréer un nouveau suivi vide dans ce dossier ?')) return;
-    fh = await d.getFileHandle(DFILE,{create:true}); const w = await fh.createWritable(); D = blank(); await w.write(serial()); await w.close(); name = DFILE;
+    fh = await d.getFileHandle(DFILE,{create:true});
+    await writeText(fh, JSON.stringify(Object.assign(blank(), {postes:true, savedAt:new Date().toISOString()}), null, 1)); name = DFILE;
   }
   await idbSet('dir', d); openDir(d, fh, name);
 }
+/* chaque ouverture de page = une nouvelle session (plusieurs pages possibles sur un même poste) */
 async function openDir(d, fh, name){
-  try{ if(!fh) [fh, name] = await dataHandle(d); if(!fh) throw new Error('fichier absent');
-    const f = await fh.getFile();
-    start(await f.text(), {mode:'fs', dir:d, fh, file:name, lastMod:f.lastModified}); }
-  catch(e){ bootScreen('<div class="boot-err">Le fichier '+DFILE+' est introuvable dans « '+esc(d.name)+' » ('+esc(e.message||e)+').</div>'); }
+  try{
+    if(!fh) [fh, name] = await dataHandle(d); if(!fh) throw new Error('fichier absent');
+    P.me = {id:'s'+uid(), nom:myNom(), debut:new Date().toISOString()};
+    Object.assign(SRC, {mode:null, dir:d, fh, file:name});
+    const conf = await d.getDirectoryHandle('conf',{create:true});
+    Object.assign(P, {ud:await conf.getDirectoryHandle('use',{create:true}), cd:await conf.getDirectoryHandle('conflits',{create:true}),
+      bd:await conf.getDirectoryHandle('backup',{create:true}), base:new Map(), baseMt:0, files:{}, cf:{}, mine:{}, regles:[], myCf:[],
+      labels:{}, lastT:0, unsaved:false, metaDirty:false, pending:false, newer:'', cfN:0});
+    P.labels[P.me.id] = sessLabel(P.me);
+    await loadBase(true); await readOthers(true); P.lastSync = Date.now();
+    const o = merge();
+    start(o, {mode:'fs', dir:d, fh, file:name});
+    if(!D) return;
+    P.cfN = 0; cfNote();
+    io(async ()=>{ try{ await compact(); }catch(e){ console.error(e); } });
+    if(P.metaDirty) save();
+    clearInterval(P.timer); P.timer = setInterval(()=>sync(), SYNC_S*1000);
+  }catch(e){ bootScreen('<div class="boot-err">'+esc(e instanceof SyntaxError ? name+' : fichier illisible (JSON invalide).' : 'Ouverture impossible dans « '+d.name+' » : '+(e.message||e))+'</div>'); }
 }
+window.addEventListener('focus', ()=>sync());
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') sync(); else if(SRC.dirty) save(); });
+/* nom facultatif, mémorisé dans le navigateur : repris dans les fichiers de session (page Conflits) */
+function setNom(v){ v = String(v||'').trim().slice(0,60); try{ localStorage.setItem(NOM_KEY, v); }catch(e){}
+  if(!P.me) return; P.me.nom = v; P.labels[P.me.id] = sessLabel(P.me);
+  if(Object.keys(P.mine).length || P.regles.length){ P.unsaved = true; P.metaDirty = P.metaDirty || P.myCf.length>0; save(); } }
 function openFile(){
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
   i.onchange = async ()=>{ const f = i.files[0]; if(f) start(await f.text(), {mode:'dl', file:f.name}); }; i.click();
@@ -598,13 +832,13 @@ async function bootScreen(extra){
   if(fsOK){
     h += d ? '<p>Dossier des données : <b>'+esc(d.name)+'</b>. Cliquez pour autoriser l\'accès (le navigateur le demande à chaque session).</p>'+
              '<div class="boot-t" style="margin-bottom:10px"><button class="btn pr" id="bOpen">'+ic('folder')+' Ouvrir « '+esc(d.name)+' »</button></div>'
-           : '<p>Choisissez le dossier du partage réseau qui contient (ou contiendra) le fichier <span class="mono">'+DFILE+'</span>. '+
+           : '<p>Choisissez le dossier du partage qui contient (ou contiendra) le fichier <span class="mono">'+DFILE+'</span>. '+
              'Ce dossier doit être accessible uniquement aux personnes autorisées.</p>';
     h += '<div class="boot-t"><button class="btn'+(d?'':' pr')+'" id="bLink">Relier un dossier…</button>'+
          '<button class="btn ghost" id="bFile">Ouvrir un fichier sans le relier</button></div>';
   }else{
-    h += '<p>Ce navigateur ne sait pas écrire dans les fichiers : ouvrez le fichier de données (<span class="mono">.json</span>). '+
-         '« Enregistrer » téléchargera le fichier modifié, à remettre à la place de l\'ancien. Avec Edge ou Chrome, l\'enregistrement est automatique.</p>'+
+    h += '<p>Ce navigateur ne sait pas écrire dans les fichiers : ouvrez un fichier de données (<span class="mono">.json</span>) utilisé par une seule personne. '+
+         '« Enregistrer » téléchargera le fichier modifié, à remettre à la place de l\'ancien. Un suivi partagé entre plusieurs postes s\'ouvre avec Edge ou Chrome.</p>'+
          '<div class="boot-t"><button class="btn pr" id="bFile">Ouvrir un fichier de données…</button><button class="btn ghost" id="bNew">Nouveau suivi vide</button></div>';
   }
   b.innerHTML = h;
@@ -763,16 +997,21 @@ function applyUi(){
   nav();
 }
 function nav(){
-  $('nav').innerHTML = NAV.map(g=>'<div class="side-label">'+g[0]+'</div>'+g[1].map(p=>{
-    const n = p[0]==='tickets' && D ? D.tickets.filter(t=>!/Résolu|Clos/.test(t.statut||'')).length : 0;
+  const ncf = D && SRC.mode==='fs' ? cfAll().length : 0;
+  $('nav').innerHTML = NAV.concat(ncf || PAGE==='conflits' ? [['Enregistrement',[['conflits','alert','Conflits']]]] : []).map(g=>'<div class="side-label">'+g[0]+'</div>'+g[1].map(p=>{
+    const n = p[0]==='tickets' && D ? D.tickets.filter(t=>!/Résolu|Clos/.test(t.statut||'')).length : p[0]==='conflits' ? ncf : 0;
     return '<button data-go="'+p[0]+'" class="'+(PAGE===p[0]?'on':'')+'">'+ic(p[1])+'<span>'+p[2]+'</span>'+(n?'<span class="bad">'+n+'</span>':'')+'</button>'; }).join('')).join('');
 }
+/* état d'une page (recherche, cases) gardé quand elle est redessinée après réception des données d'autres sessions (REFRESH) */
+const KEEP = {};
+const keep = (p, def) => KEEP[p] || (KEEP[p] = def);
 function go(p, opt){
+  if(!REFRESH) delete KEEP[p];
   PAGE = p; nav();
   const m = $('main'); m.innerHTML = ''; m.onkeydown = null;
   if(p==='jalons' || p==='sj') pJalons(m);
   else if(RDEF[p]) pRefTab(m, p);
-  else ({home:pHome, saisie:pSaisie, journal:pJournal, analyses:pAnalyses, ref:pRef, reglages:pReglages}[p] || pHome)(m, opt||{});
+  else ({home:pHome, saisie:pSaisie, journal:pJournal, analyses:pAnalyses, ref:pRef, reglages:pReglages, conflits:pConflits}[p] || pHome)(m, opt||{});
   icons(m); window.scrollTo(0,0); status();
 }
 document.addEventListener('click', e=>{
@@ -1374,9 +1613,9 @@ const RDEF = {
 let TK_ED = '', TK_HIDE = true;  /* page Tickets, gardés pendant la session : filtre éditeur ('' tous, '-' sans éditeur), masquer les résolus */
 function pRefTab(m, tab){
   const R = RDEF[tab], tk = tab==='tickets';
-  let q = '';
+  const K = keep(tab, {q:''}); let q = norm(K.q);
   m.innerHTML = head('Pilotage', R.t, '<button class="btn pr" id="rAdd">'+ic('plus')+' Ajouter un '+R.one+'</button>')+
-    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…">'+
+    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…" value="'+esc(K.q)+'">'+
     (tk ? '<select id="rEd" style="width:auto">'+opt('','Tous éditeurs',TK_ED)+opt('-','Sans éditeur',TK_ED)+D.listes.editeurs.filter(x=>!x.off || x.id===TK_ED).map(x=>opt(x.id,x.nom,TK_ED)).join('')+'</select>'+
       '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHideR"'+(TK_HIDE?' checked':'')+' style="width:auto"> Masquer les résolus</label>'+
       '<button class="btn" id="rEdSet" style="display:none"></button>' : '')+
@@ -1398,7 +1637,7 @@ function pRefTab(m, tab){
       if(R.used(x)){ modal('Suppression impossible','<div class="cb"><p class="lead">Ce '+R.one+' est utilisé par des saisies ou des sous-jalons. Passez-le au statut « Terminé », « Abandonné » ou « Clos » : il restera dans l\'historique.</p></div>',[]); return; }
       confirmDel('ce '+R.one, ()=>{ const a = R.arr(); a.splice(a.indexOf(x),1); D.favoris = D.favoris.filter(v=>refExists(v)); touch(); go(tab); }); });
   }
-  $('rQ').oninput = e=>{ q = norm(e.target.value); draw(); };
+  $('rQ').oninput = e=>{ K.q = e.target.value; q = norm(K.q); draw(); };
   $('rAdd').onclick = ()=>refForm(tab, null);
   if(tk){ $('rEd').onchange = e=>{ TK_ED = e.target.value; draw(); }; $('rHideR').onchange = e=>{ TK_HIDE = e.target.checked; draw(); };
     $('rEdSet').onclick = ()=>{ const L = D.tickets.filter(x=>!x.editeurId);
@@ -1468,10 +1707,10 @@ function refForm(tab, x, preset, done){
 
 /* ================================================================ PAGE : jalons et sous-jalons (une seule fenêtre) */
 function pJalons(m){
-  let q = '', hideDone = true;
+  const K = keep(PAGE||'jalons', {q:'', hide:true}); let q = norm(K.q), hideDone = K.hide;
   const isDone = x => /Terminé|Abandonné/.test(x.statut||'');
   m.innerHTML = head('Pilotage', 'Jalons et sous-jalons', '<button class="btn pr" id="jAdd">'+ic('plus')+' Ajouter un jalon</button>')+
-    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…"><label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHide" checked style="width:auto"> Masquer les terminés</label></div><div class="card"><div class="scroll" id="rT"></div></div>';
+    '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…" value="'+esc(K.q)+'"><label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHide"'+(K.hide?' checked':'')+' style="width:auto"> Masquer les terminés</label></div><div class="card"><div class="scroll" id="rT"></div></div>';
   const tkC = x => tkBs(sjTks(x));
   const cpC = x => { const c = byId(D.copils,x.copilId); return c ? esc(c.code) : ''; };
   function draw(){
@@ -1502,8 +1741,8 @@ function pJalons(m){
   function sjRow(s){ return '<tr class="clik'+(/Terminé|Abandonné/.test(s.statut||'')?' off':'')+'" data-t="sj" data-id="'+s.id+'"><td>'+favBtn('S:'+s.id)+'</td><td class="ind" style="white-space:nowrap">'+esc(s.code)+'</td><td class="ind">'+esc(s.libelle)+'</td>'+
     '<td></td><td></td><td>'+tkC(s)+'</td><td>'+cpC(s)+'</td><td>'+stB(s.statut)+'</td><td>'+fr(s.echeance)+'</td><td class="n">'+hdec(minOf(e=>res(e).sj===s))+'</td>'+
     '<td class="act"><button class="btn ghost ic dg" data-del="sj:'+s.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }
-  $('rQ').oninput = e=>{ q = norm(e.target.value); draw(); };
-  $('rHide').onchange = e=>{ hideDone = e.target.checked; draw(); };
+  $('rQ').oninput = e=>{ K.q = e.target.value; q = norm(K.q); draw(); };
+  $('rHide').onchange = e=>{ hideDone = K.hide = e.target.checked; draw(); };
   $('jAdd').onclick = ()=>refForm('jalons', null);
   draw();
 }
@@ -1549,6 +1788,70 @@ function pRef(m){
 }
 
 /* ================================================================ PAGE : réglages */
+/* ---------------------------------------------------------------- conflits de saisie (mode dossier)
+   Même élément modifié dans deux sessions (pages ouvertes, sur un ou plusieurs postes) avant la synchronisation : la version la plus récente est appliquée,
+   l'autre est gardée ici jusqu'à ce qu'on supprime le conflit (après l'avoir reporté à la main si besoin). */
+const CF_T = {jalons:'Jalon', sj:'Sous-jalon', tickets:'Ticket', copils:'COPIL', entrees:'Activité'};
+const CF_L = {projets:'Projets', themes:'Thèmes', lieux:'Lieux', intervenants:'Intervenants', editeurs:'Éditeurs', types:'Types', modes:'Modes de contact', envs:'Environnements'};
+const CF_F = {date:'Date', debut:'Début', fin:'Fin', duree:'Durée (min)', ref:'Jalon', type:'Type', modeId:'Mode de contact', envId:'Environnement',
+  attenteId:'En attente de', commentaire:'Commentaire', prive:'Commentaire privé', lieuId:'Lieu', intervIds:'Intervenants', ticketIds:'Tickets',
+  cree:'Créé le', maj:'Modifié le', code:'Code', libelle:'Libellé', nom:'Nom', off:'Masqué', statut:'Statut', titre:'Titre', num:'Numéro',
+  description:'Description', echanges:'Échanges', editeurId:'Éditeur', jalonId:'Jalon', projetId:'Projet', themeId:'Thème', copilId:'COPIL',
+  autres:'Autres participants', projets:'Projets', criticite:'Criticité', lien:'Lien', ouverture:'Ouverture', cloture:'Clôture', instance:'Instance', objet:'Objet'};
+function cfWhat(c){
+  const k = c.cle, v = (c.garde.v && typeof c.garde.v==='object' ? c.garde.v : c.ecarte.v) || {};
+  if(k.startsWith('x:')) return ({ui:'Réglages (titre, logo, thème)', defauts:'Valeurs par défaut communes'})[k.slice(2)] || k.slice(2);
+  if(k.startsWith('fav:')) return 'Favori';
+  const pre = k.slice(0, k.indexOf(':'));
+  if(pre.startsWith('listes.')) return 'Référentiel · '+(CF_L[pre.slice(7)]||pre.slice(7))+' · '+(v.nom||'');
+  if(pre==='entrees') return 'Activité du '+fr(v.date)+' · '+refLabel(v);
+  if(pre==='tickets') return 'Ticket '+(v.num||'')+(v.titre ? ' · '+v.titre : '');
+  if(pre==='copils') return 'COPIL '+(v.code||'')+(v.date ? ' du '+fr(v.date) : '');
+  return (CF_T[pre]||pre)+' · '+(v.code ? v.code+' · ' : '')+(v.libelle||'');
+}
+function cfVal(f, v, N){
+  if(v==null || v==='' || (Array.isArray(v) && !v.length)) return '<span class="hint">—</span>';
+  if(f==='prive') return pvB({prive:String(v)});
+  if(f==='ref') return esc(refLabel({ref:v}));
+  const one = x => typeof x==='string' ? (N.get(x) || x) : x && x.texte!=null ? (x.date ? fr(x.date)+' : ' : '')+x.texte : JSON.stringify(x);
+  if(Array.isArray(v)) return esc(v.map(one).join(' · '));
+  if(typeof v==='object') return '<span class="mono">'+esc(JSON.stringify(v))+'</span>';
+  if(typeof v==='string' && v.startsWith('data:')) return 'image';
+  if(f==='date') return esc(fr(v));
+  if(f==='cree' || f==='maj') return esc(new Date(v).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}));
+  return esc(one(v));
+}
+function pConflits(m){
+  const L = SRC.mode==='fs' ? cfAll() : [];
+  const N = new Map(); Object.values(D.listes).forEach(a=>a.forEach(x=>N.set(x.id, x.nom)));
+  D.tickets.forEach(t=>N.set(t.id, t.num)); D.copils.forEach(c=>N.set(c.id, c.code)); D.jalons.forEach(j=>N.set(j.id, jLabel(j))); D.sj.forEach(s=>N.set(s.id, sLabel(s)));
+  const who = x => esc(x.p==='_base' || !x.nom ? sessNom(x.p) : x.nom+(x.p===P.me.id ? ' (cette session)' : ''))+(x.t ? ', '+esc(new Date(x.t).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'medium'})) : '');
+  const card = c => {
+    const g = c.garde.v, e = c.ecarte.v, obj = x => x && typeof x==='object' && !Array.isArray(x);
+    let rows;
+    if(g==null || e==null || !obj(g) || !obj(e)){
+      const sh = x => x==null ? '<b>supprimé</b>' : obj(x) ? Object.keys(x).filter(f=>f!=='id' && x[f]!=null && x[f]!=='').map(f=>esc(CF_F[f]||f)+' : '+cfVal(f, x[f], N)).join('<br>') : cfVal('', x, N);
+      rows = '<tr><td>Contenu</td><td>'+sh(g)+'</td><td>'+sh(e)+'</td></tr>';
+    }else{
+      rows = Object.keys(Object.assign({}, g, e)).filter(f=>f!=='id' && JSON.stringify(g[f])!==JSON.stringify(e[f]))
+        .map(f=>'<tr><td>'+esc(CF_F[f]||f)+'</td><td>'+cfVal(f, g[f], N)+'</td><td>'+cfVal(f, e[f], N)+'</td></tr>').join('');
+    }
+    return '<div class="card" style="margin-bottom:14px" data-cf="'+esc(c.id)+'"><div class="ch"><h3>'+ic('alert')+esc(cfWhat(c))+'</h3><span class="sp"></span>'+
+      '<button class="btn ghost sm dg" data-cfdel="'+esc(c.id)+'">'+ic('trash')+' Supprimer le conflit</button></div>'+
+      '<div class="scroll"><table><thead><tr><th style="width:18%">Champ</th><th>Version appliquée<br><span class="hint">'+who(c.garde)+'</span></th>'+
+      '<th>Version écartée, gardée ici<br><span class="hint">'+who(c.ecarte)+'</span></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+  };
+  m.innerHTML = head('Enregistrement', 'Conflits de saisie', L.length > 1 ? '<button class="btn dg" id="cfAll">'+ic('trash')+' Supprimer les '+L.length+' conflits</button>' : '')+
+    '<div class="note i" style="margin-bottom:14px">Un conflit apparaît quand le même élément a été modifié dans deux sessions (deux pages ouvertes, sur un même poste ou sur deux postes) avant que la synchronisation n\'apporte la modification de l\'autre. '+
+    'La version la plus récente est appliquée ; l\'autre est gardée ci-dessous. Reportez à la main ce qui doit l\'être, puis supprimez le conflit (pour toutes les sessions).</div>'+
+    (L.length ? L.map(card).join('') : '<div class="card"><div class="empty">Aucun conflit en attente.</div></div>');
+  const del = ids => { ids.forEach(id=>{ if(!P.regles.includes(id)) P.regles.push(id); }); P.myCf = P.myCf.filter(c=>!ids.includes(c.id));
+    P.metaDirty = true; P.unsaved = true; save(); P.cfN = cfAll().length; nav(); go('conflits'); };
+  m.querySelectorAll('[data-cfdel]').forEach(b=>b.onclick = ()=>modal('Supprimer le conflit', '<div class="cb"><p class="lead">La version écartée ne sera plus consultable, sur aucun poste. '+
+    'Reportez d\'abord ce qui doit l\'être.</p></div>', [['Supprimer', ()=>del([b.dataset.cfdel]), 'dg']]));
+  if($('cfAll')) $('cfAll').onclick = ()=>modal('Supprimer les conflits', '<div class="cb"><p class="lead">Les '+L.length+' versions écartées ne seront plus consultables, sur aucun poste.</p></div>',
+    [['Tout supprimer', ()=>del(L.map(c=>c.id)), 'dg']]);
+}
 function pReglages(m){
   m.innerHTML = head('Paramétrage', 'Réglages')+
    '<div class="g12"><div class="card w6"><div class="ch"><h3>'+ic('settings')+'Nom et affichage</h3></div><div class="fgrid">'+
@@ -1570,10 +1873,13 @@ function pReglages(m){
      '<div><label class="f">Mode de contact par défaut</label><select id="uMo">'+lopts('modes',D.defauts.mode,'—')+'</select></div>'+
      '<div class="full hint">Une nouvelle saisie part de vos valeurs, sinon des valeurs communes. Les saisies déjà enregistrées ne changent pas.</div></div></div>'+
    '<div class="card w6"><div class="ch"><h3>'+ic('folder')+'Fichier de données</h3></div><div class="cb">'+
-     '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b> › <span class="mono">'+esc(SRC.file)+'</span>. Enregistrement automatique ; une copie par jour dans le sous-dossier « sauvegardes ».'
+     '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b>. Enregistrement automatique dans le fichier de cette page (<span class="mono">conf\\use\\'+esc(P.me.id)+'.json</span>) ; '+
+         'les autres sessions (autres pages, autres postes) sont relues toutes les '+SYNC_S+' s. Une copie par jour des données dans <span class="mono">conf\\backup</span>.</p>'+
+         '<div style="max-width:360px;margin:0 0 10px"><label class="f">Votre nom (facultatif, affiché dans la page Conflits)</label><input type="text" id="uNom" maxlength="60" value="'+esc(P.me.nom)+'"></div><p class="lead">'+
+         'Ne jamais supprimer, renommer ni modifier à la main les fichiers du dossier « conf » (sauf « backup »).'
        : 'Fichier <span class="mono">'+esc(SRC.file)+'</span> ouvert sans lien : « Enregistrer » télécharge le fichier, à remettre sur le partage.')+'</p>'+
      '<p class="lead">'+D.entrees.length+' saisies · '+D.jalons.length+' jalons · '+D.sj.length+' sous-jalons · '+D.tickets.length+' tickets · '+D.copils.length+' COPIL.</p>'+
-     '<div class="tools">'+(fsOK?'<button class="btn" id="uDir">'+ic('folder')+' Relier un autre dossier</button>':'')+(SRC.mode==='fs'?'<button class="btn" id="uRel">'+ic('refresh')+' Recharger depuis le partage</button>':'')+
+     '<div class="tools">'+(fsOK?'<button class="btn" id="uDir">'+ic('folder')+' Relier un autre dossier</button>':'')+(SRC.mode==='fs'?'<button class="btn" id="uRel">'+ic('refresh')+' Relire les autres sessions</button>':'')+
        '<button class="btn" id="uJson">Télécharger une copie (.json)</button></div>'+
      '<div class="note w" style="margin:8px 0 0">Confidentialité : les droits du dossier réseau (NTFS) sont la seule protection réelle. Ne pas copier le fichier sur clé USB, messagerie ou stockage en ligne.</div></div></div></div>';
   $('uT').onchange = e=>{ D.ui.titre = e.target.value.trim() || 'Suivi Projets'; touch(); applyUi(); };
@@ -1585,7 +1891,8 @@ function pReglages(m){
   $('uMo').onchange = e=>{ D.defauts.mode = e.target.value; touch(); };
   m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value==='*' ? null : s.value); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
   if($('uDir')) $('uDir').onclick = linkDir;
-  if($('uRel')) $('uRel').onclick = reopen;
+  if($('uRel')) $('uRel').onclick = async ()=>{ if(SRC.dirty) await save(); await sync(true); toast('Autres sessions relues.'); };
+  if($('uNom')) $('uNom').onchange = e=>{ setNom(e.target.value); toast('Nom enregistré dans ce navigateur.'); };
   $('uJson').onclick = ()=>download(JSON.stringify(D,null,1), 'suivi-projets-copie-'+today()+'.json', 'application/json');
   const prev = ()=>{ $('lgP').innerHTML = D.ui.logo ? '<img src="'+esc(D.ui.logo)+'" alt="" style="height:'+(+D.ui.logoH||30)+'px">' : '<span class="hint" style="color:#fff;opacity:.6">Pas de logo : pastille « SP »</span>'; $('lgDel').disabled = !D.ui.logo; };
   $('lgH').oninput = e=>{ D.ui.logoH = +e.target.value; $('lgHv').textContent = e.target.value+' px'; prev(); applyUi(); };
@@ -1700,7 +2007,7 @@ function exportAll(){
 $('xlsAll').onclick = ()=>{ if(D) exportAll(); };
 $('saveBtn').onclick = ()=>{ if(D) save(); };
 
-window.APP = {_openDir:openDir, applyUi, start, blank, get D(){ return D; }, go, parseDur, check, res};
+window.APP = {_openDir:openDir, _sync:sync, _save:save, _P:P, applyUi, start, blank, get D(){ return D; }, go, parseDur, check, res};
 boot(); chronoTick();
 })();
 </script>
