@@ -322,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1331,7 +1331,7 @@ function pSaisie(m){
      [[0,10,15,30,45],[60,90,120,180,240]].map(r=>'<div class="qd">'+r.map(x=>'<button class="btn sm" data-qd="'+x+'">'+(x<60?x+' min':fdur(x))+'</button>').join('')+'</div>').join('')+
      '<div style="margin-top:12px"><label class="f">Type</label><div class="seg" id="fType">'+D.listes.types.filter(x=>!x.off || x.id===f.type).map(x=>'<button class="btn'+(TY_CLS[x.id]?' t-'+TY_CLS[x.id]:'')+(f.type===x.id?' on':'')+'" data-t="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
      '<div style="margin-top:10px" id="fEnvW"><label class="f">Environnement</label><div class="seg" id="fEnv" title="Cliquer de nouveau pour retirer">'+D.listes.envs.filter(x=>!x.off || x.id===f.envId).map(x=>'<button class="btn'+(f.envId===x.id?' on':'')+'" data-en="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
-     '<div style="margin-top:10px" id="fModeW"><label class="f">Mode de contact <span class="req">*</span></label><div class="seg" id="fMode" title="Cliquer de nouveau pour retirer">'+D.listes.modes.filter(x=>!x.off || x.id===f.modeId).map(x=>'<button class="btn'+(f.modeId===x.id?' on':'')+'" data-mo="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
+     '<div style="margin-top:10px" id="fModeW"><label class="f">Mode de contact <span class="req" id="fModeR">*</span></label><div class="seg" id="fMode" title="Cliquer de nouveau pour retirer">'+D.listes.modes.filter(x=>!x.off || x.id===f.modeId).map(x=>'<button class="btn'+(f.modeId===x.id?' on':'')+'" data-mo="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
    '</div><div>'+
      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><label class="f">Jalon / sous-jalon <span class="req">*</span></label>'+
        '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="fAll"'+(SAI_ALL?' checked':'')+' style="width:auto"> Afficher les terminés et clos</label></div>'+
@@ -1379,7 +1379,7 @@ function pSaisie(m){
     $('fInt').innerHTML = ivChips(f.intervIds);
     $('fInt').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const id = c.dataset.iv, i = f.intervIds.indexOf(id);
       if(i>=0) f.intervIds.splice(i,1); else f.intervIds.push(id); intervs(); });
-    $('fModeW').style.display = needMode(f.intervIds) ? '' : 'none';
+    $('fModeR').style.display = needMode(f.intervIds) ? '' : 'none';  /* toujours affiché, obligatoire seulement avec un autre intervenant */
   }
   /* durée : début + fin → durée ; début + durée → fin */
   function calc(src){
@@ -1427,7 +1427,7 @@ function pSaisie(m){
     else if(!selectable(f.ref)) err.push('un sous-jalon (ce jalon a des sous-jalons)');
     if(err.length){ $('fErr').innerHTML = '<span style="color:var(--dang)">À compléter : '+err.join(', ')+'.</span>'; return; }
     if(d > 14*60){ $('fErr').innerHTML = '<span style="color:var(--dang)">Durée supérieure à 14 h : vérifiez.</span>'; return; }
-    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:needMode(f.intervIds) ? f.modeId||'' : '', envId:f.envId||'', attenteId:needAtt(f.type) ? f.attenteId||'' : '',
+    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:f.envId||'', attenteId:needAtt(f.type) ? f.attenteId||'' : '',
       commentaire:(f.commentaire||'').trim(), prive:(f.prive||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketIds:f.ticketIds.slice(), maj:new Date().toISOString()};
     const i = D.entrees.findIndex(e=>e.id===rec.id);
     if(i>=0) D.entrees[i] = Object.assign(D.entrees[i], rec); else { rec.cree = rec.maj; D.entrees.push(rec); }
