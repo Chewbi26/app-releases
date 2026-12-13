@@ -71,7 +71,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;str
 .hdr .cx{display:flex;align-items:center;gap:6px;min-height:52px;flex-wrap:wrap}
 .hdr .sp{flex:1}
 .saveinfo{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3);margin-right:6px;white-space:nowrap}
-.saveinfo b{color:var(--ink2);font-weight:500}
+.saveinfo b{color:var(--ink2);font-weight:500}.saveinfo .sub{opacity:.8}.saveinfo a.b{text-decoration:none}
 .sdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ink3)}
 .sdot.on{background:var(--ok-fill)}.sdot.ko{background:var(--dang)}.sdot.wait{background:var(--orange)}
 .chrono{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
@@ -146,6 +146,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;paddi
 .b.pr{background:var(--acc-bg);color:var(--acc)}.b.ok{background:var(--ok-bg);color:var(--ok)}
 .b.q{background:var(--orange-bg);color:var(--orange)}.b.dg{background:var(--dang-bg);color:var(--dang)}
 .b.in{background:var(--info-bg);color:var(--info)}
+.b.tkc{background:rgba(102,115,130,.12);color:var(--ink3)}
 .b .tkx{border:0;background:none;padding:0 0 0 2px;margin:0;cursor:pointer;color:inherit;display:inline-flex;opacity:.7}.b .tkx:hover{opacity:1}
 .b .tkx svg.i{width:11px;height:11px}
 .av{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;flex:none;background:var(--acc-bg);color:var(--acc)}
@@ -321,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -349,6 +350,7 @@ const IC = {
   play:'<path d="M7 4v16l13-8z"/>', stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
   alert:'<path d="M12 9v4M12 17v.01"/><path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0"/>',
   ticket:'<path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7a2 2 0 0 1 2-2"/>',
+  ticketx:'<path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7a2 2 0 0 1 2-2"/><path d="M7 9.5l5 5M12 9.5l-5 5"/>',
   users:'<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9"/>',
   cal:'<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M16 3v4M8 3v4M4 11h16"/>',
   upload:'<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 9l5-5l5 5M12 4v12"/>',
@@ -394,7 +396,7 @@ function parseDur(s){
 
 /* ---------------------------------------------------------------- données */
 let D = null;
-const SRC = {mode:null, dir:null, fh:null, file:DFILE, savedAt:'', dirty:false, rev:0, err:''};
+const SRC = {mode:null, dir:null, fh:null, file:DFILE, savedAt:'', saved:'', dirty:false, rev:0, err:''};
 /* types d'activité et modes de contact : listes du référentiel. Les types de départ ont un identifiant fixe :
    « ty-blq » (Blocage) alimente les indicateurs de blocage, il ne peut pas être supprimé. */
 const TY_BLQ = 'ty-blq', TY_DEF = 'ty-action';
@@ -408,7 +410,7 @@ const isBlq = e => e.type===TY_BLQ;
 const needLink = t => t===TY_BLQ || t==='ty-corr';
 const needAtt = t => t===TY_BLQ;
 const STATUTS = ['À faire','En cours','Bloqué','Terminé','Abandonné'];
-const STAT_TK = ['Ouvert','En cours','En attente éditeur','Résolu','Clos'];
+const STAT_TK = ['Ouvert','En cours','En attente éditeur','Clos'];  /* « Résolu » fusionné avec « Clos » en 2.1.0 */
 const CRIT = ['Basse','Moyenne','Haute','Bloquante'];
 const L = n => ({id:uid(), nom:n});
 function blank(){
@@ -425,7 +427,6 @@ function blank(){
       types:TYPES0.map(([id,nom])=>({id, nom})), modes:MODES0.map(L), envs:ENVS0.map(L)},
     defauts:{lieu:'', intervenant:'', type:TY_DEF, mode:''}, favoris:[],
     jalons:[], sj:[], tickets:[], copils:[], entrees:[]};
-  o.defauts.lieu = o.listes.lieux[0].id; o.defauts.intervenant = o.listes.intervenants[0].id;
   return o;
 }
 /* fichier lu : vérifié, complété, mis à niveau depuis les structures 1 (suivi-projet-dpi), 2, 3, 4, 5 et 6 */
@@ -489,15 +490,19 @@ function res(e){
   let sj = null, j = null;
   if(e.ref && e.ref[0]==='S'){ sj = byId(D.sj, e.ref.slice(2)); j = sj ? byId(D.jalons, sj.jalonId) : null; }
   else if(e.ref && e.ref[0]==='J') j = byId(D.jalons, e.ref.slice(2));
-  const ids = (e.intervIds && e.intervIds.length) ? e.intervIds : (D.defauts.intervenant ? [D.defauts.intervenant] : []);
+  const ids = e.intervIds || [];
   return {sj, j, th: j ? byId(D.listes.themes, j.themeId) : null, pj: j ? byId(D.listes.projets, j.projetId) : null,
     tks: (e.ticketIds||[]).length ? e.ticketIds.map(id=>byId(D.tickets,id)).filter(Boolean) : (sj ? sjTks(sj) : []), cp: byId(D.copils, sj && sj.copilId),
-    lieu: byId(D.listes.lieux, e.lieuId || D.defauts.lieu), intervs: ids.map(id=>byId(ivAll(),id)).filter(Boolean)};
+    lieu: byId(D.listes.lieux, e.lieuId), intervs: ids.map(id=>byId(ivAll(),id)).filter(Boolean)};
 }
 /* tickets liés à un sous-jalon ; badges de tickets */
 const sjTks = s => (s.ticketIds||[]).map(id=>byId(D.tickets,id)).filter(Boolean);
 const tkNums = L => L.map(t=>t.num).join(', ');
-const tkBs = L => L.map(t=>'<span class="b q" title="'+esc(t.titre||'')+'">'+esc(t.num)+'</span>').join(' ');
+/* ticket clos (Clos, ou Résolu d'une version antérieure) : badge gris, icône barrée */
+const tkDone = t => /Résolu|Clos/.test((t && t.statut) || '');
+const tkIc = t => ic(tkDone(t) ? 'ticketx' : 'ticket');
+const tkB = (t, extra) => '<span class="b '+(tkDone(t)?'tkc':'q')+'" title="'+esc((t.titre||'')+(tkDone(t)?' (clos)':''))+'">'+tkIc(t)+' '+esc(t.num)+(extra||'')+'</span>';
+const tkBs = L => L.map(t=>tkB(t)).join(' ');
 const refLabel = e => { const r = res(e); return r.sj ? sLabel(r.sj) : (r.j ? jLabel(r.j) : '(sans jalon)'); };
 const intervTxt = r => r.intervs.map(x=>x.nom).join(', ');
 
@@ -703,12 +708,12 @@ let saveT = null, IOQ = Promise.resolve();
 const io = fn => (IOQ = IOQ.then(fn, fn));
 function touch(){ SRC.dirty = true; SRC.rev = (SRC.rev||0)+1; status(); if(SRC.mode==='fs'){ clearTimeout(saveT); saveT = setTimeout(save, 900); } }
 function save(){
-  if(SRC.mode!=='fs'){ download(serial(), SRC.file, 'application/json'); SRC.dirty = false; SRC.savedAt = D.savedAt; status(); toast('Fichier téléchargé : remettez-le à la place de l\'ancien sur le partage.'); return Promise.resolve(); }
+  if(SRC.mode!=='fs'){ download(serial(), SRC.file, 'application/json'); SRC.dirty = false; SRC.savedAt = D.savedAt; SRC.saved = D.savedAt; status(); toast('Fichier téléchargé : remettez-le à la place de l\'ancien sur le partage.'); return Promise.resolve(); }
   clearTimeout(saveT);
   return io(async ()=>{
     if(SRC.mode!=='fs' || !D) return;
     const rev = SRC.rev; status('wait');
-    try{ await savePostes(); if(SRC.rev===rev) SRC.dirty = false; SRC.savedAt = new Date().toISOString(); SRC.err = ''; }
+    try{ await savePostes(); if(SRC.rev===rev) SRC.dirty = false; SRC.savedAt = SRC.saved = new Date().toISOString(); SRC.err = ''; }
     catch(e){ SRC.err = e.message||String(e); toast('Enregistrement impossible : '+SRC.err, true); }
     status(); nav();
   });
@@ -727,6 +732,7 @@ function sync(force){
     try{ ch = (await loadBase(force)) | (await readOthers(force)); P.lastSync = Date.now(); }
     catch(e){ console.error(e); if(force) toast('Lecture des autres sessions impossible : '+(e.message||e), true); }
     if((ch || P.pending || force) && apply()){ try{ await compact(); }catch(e){ console.error(e); } }
+    status();
     if(P.metaDirty || P.unsaved || SRC.dirty) save();  /* dont reprise après un enregistrement en échec ou un fichier repris */
   });
 }
@@ -751,16 +757,29 @@ function redraw(){
 function cfNote(){ const n = SRC.mode==='fs' ? cfAll().length : 0;
   if(n > P.cfN) toast('Conflit de saisie : '+(n-P.cfN)+' élément(s) modifié(s) dans deux sessions avant la synchronisation. La version la plus récente est appliquée, l\'autre est gardée (menu Conflits).', true);
   P.cfN = n; nav(); }
+/* état de l'enregistrement (en-tête) : ce que cette page a enregistré, et quand les autres sessions ont été lues.
+   Dossier relié : enregistrement automatique, pas de bouton (Ctrl+S reste possible). Fichier sans lien : bouton Enregistrer = téléchargement. */
 function status(w){
   const s = $('saveinfo'); if(!s || !D) return;
-  const dot = w==='wait' ? 'wait' : SRC.err ? 'ko' : SRC.dirty ? 'wait' : 'on';
-  const where = SRC.mode==='fs' ? (SRC.dir ? SRC.dir.name+' › ' : '')+'conf › use › '+P.me.id+'.json'+
-      (P.lastSync ? ' · autres sessions lues à '+new Date(P.lastSync).toLocaleTimeString('fr-FR') : '') : SRC.file+' (téléchargement)';
-  const when = SRC.savedAt ? new Date(SRC.savedAt).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}) : 'jamais';
-  s.innerHTML = '<span class="sdot '+dot+'"></span><span title="'+esc(where)+'">'+(SRC.err ? '<b style="color:var(--dang)">Erreur d\'enregistrement</b>' :
-    P.newer && SRC.mode==='fs' ? '<b style="color:var(--dang)">Une session utilise la version '+esc(P.newer)+' : mettez à jour</b>' :
-    SRC.dirty ? '<b>Modifications non enregistrées</b>' : 'Enregistré · <b>'+esc(when)+'</b>')+'</span>';
-  $('saveBtn').classList.toggle('pr', SRC.dirty && SRC.mode!=='fs');
+  const fs = SRC.mode==='fs', hm5 = v => { const d = new Date(v);
+    return d.toDateString()===new Date().toDateString() ? d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}) : d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}); };
+  const where = fs ? (SRC.dir ? SRC.dir.name+' › ' : '')+'conf › use › '+P.me.id+'.json' : SRC.file+' (fichier sans lien : « Enregistrer » le télécharge)';
+  const ncf = fs ? cfAll().length : 0;
+  let dot = 'on', txt, sub = '';
+  if(SRC.err){ dot = 'ko'; txt = '<b style="color:var(--dang)">Enregistrement en échec</b>'; sub = fs ? 'nouvel essai automatique, cliquer pour réessayer' : ''; }
+  else if(P.newer && fs){ dot = 'ko'; txt = '<b style="color:var(--dang)">Une session utilise la version '+esc(P.newer)+' : mettez à jour</b>'; }
+  else if(fs){
+    if(w==='wait' || SRC.dirty){ dot = 'wait'; txt = 'Enregistrement…'; }
+    else txt = SRC.saved ? 'Enregistré à <b>'+esc(hm5(SRC.saved))+'</b>' : 'Aucune modification';
+    sub = P.pending ? 'modifications d\'autres sessions en attente' : P.lastSync ? 'autres sessions lues à '+esc(hm5(P.lastSync)) : '';
+  }
+  else if(SRC.dirty){ dot = 'wait'; txt = '<b>Modifications à télécharger</b>'; }
+  else txt = SRC.saved ? 'Téléchargé à <b>'+esc(hm5(SRC.saved))+'</b>' : 'Aucune modification';
+  s.innerHTML = '<span class="sdot '+dot+'"></span><span title="'+esc(where)+'">'+txt+(sub ? ' <span class="sub">· '+sub+'</span>' : '')+'</span>'+
+    (ncf ? '<a href="#" class="b dg" data-go="conflits" title="Voir les conflits">'+ncf+' conflit'+(ncf>1?'s':'')+'</a>' : '');
+  s.style.cursor = SRC.err ? 'pointer' : ''; s.onclick = SRC.err ? ()=>save() : null;
+  $('saveBtn').style.display = fs ? 'none' : '';
+  $('saveBtn').classList.toggle('pr', SRC.dirty && !fs);
 }
 window.addEventListener('beforeunload', e=>{ if(SRC.dirty || P.unsaved){ e.preventDefault(); e.returnValue = ''; } });
 function download(data, name, type){
@@ -776,8 +795,10 @@ function start(raw, src){
     if(o && o.postes && src.mode!=='fs') throw new Error('ce suivi est partagé entre plusieurs sessions (dossier « conf ») : ouvrez son dossier avec Edge ou Chrome (« Relier un dossier »).');
     o = check(o); }
   catch(e){ bootScreen('<div class="boot-err">'+esc((src.file?src.file+' : ':'')+(e instanceof SyntaxError ? 'fichier illisible (JSON invalide).' : e.message))+'</div>'); return; }
-  D = o; Object.assign(SRC, src, {savedAt:src.savedAt||o.savedAt||'', dirty:!!src.dirty, err:''});
+  D = o; Object.assign(SRC, src, {savedAt:src.savedAt||o.savedAt||'', saved:'', dirty:!!src.dirty, err:''});
   if($('boot')) $('boot').style.display = 'none';
+  fixClos();
+  if(dropCommon()) toast('Valeurs par défaut communes supprimées : elles deviennent vos valeurs personnelles si vous n\'en aviez pas (Réglages).');
   applyUi(); go(PAGE || 'saisie');
 }
 /* nom du fichier de données dans un dossier : le nouveau, sinon celui de la version 1 */
@@ -999,7 +1020,7 @@ function applyUi(){
 function nav(){
   const ncf = D && SRC.mode==='fs' ? cfAll().length : 0;
   $('nav').innerHTML = NAV.concat(ncf || PAGE==='conflits' ? [['Enregistrement',[['conflits','alert','Conflits']]]] : []).map(g=>'<div class="side-label">'+g[0]+'</div>'+g[1].map(p=>{
-    const n = p[0]==='tickets' && D ? D.tickets.filter(t=>!/Résolu|Clos/.test(t.statut||'')).length : p[0]==='conflits' ? ncf : 0;
+    const n = p[0]==='tickets' && D ? D.tickets.filter(t=>!tkDone(t)).length : p[0]==='conflits' ? ncf : 0;
     return '<button data-go="'+p[0]+'" class="'+(PAGE===p[0]?'on':'')+'">'+ic(p[1])+'<span>'+p[2]+'</span>'+(n?'<span class="bad">'+n+'</span>':'')+'</button>'; }).join('')).join('');
 }
 /* état d'une page (recherche, cases) gardé quand elle est redessinée après réception des données d'autres sessions (REFRESH) */
@@ -1040,18 +1061,35 @@ const ivOpts = (sel, empty) => opt('',empty,sel)+ivAll().filter(x=>!x.off || x.i
 const attTxt = e => ivName(e.attenteId);
 /* éditeur proposé pour un ticket créé depuis la saisie : l'éditeur attendu, sinon le premier éditeur parmi les intervenants */
 const edOfDraft = f => { const E = D.listes.editeurs; return byId(E,f.attenteId) ? f.attenteId : ((f.intervIds||[]).find(id=>byId(E,id)) || ''); };
-/* valeurs par défaut personnelles : localStorage du navigateur (« suivi-projets-defauts »), par fichier de données (ui.uid) ;
-   sans valeur personnelle, la valeur commune du fichier (defauts) s'applique. Les saisies déjà faites ne changent pas. */
+/* valeurs par défaut personnelles : localStorage du navigateur (« suivi-projets-defauts »), par fichier de données (ui.uid).
+   Plus de valeurs communes depuis 2.1.0 (voir dropCommon). Les saisies déjà faites ne changent pas. */
 const MYDEF_KEY = 'suivi-projets-defauts', DEF_L = {lieu:'lieux', intervenant:'intervenants', type:'types', mode:'modes'};
 const myAll = () => { try{ return JSON.parse(localStorage.getItem(MYDEF_KEY)||'{}') || {}; }catch(e){ return {}; } };
 function myDef(k){ const o = D.ui.uid ? myAll()[D.ui.uid] : null, v = o ? o[k] : undefined;
   return v==null ? null : v==='' ? (k==='type' ? null : '') : (D.listes[DEF_L[k]].some(x=>x.id===v) ? v : null); }
-const defOf = k => { const v = myDef(k); return v!=null ? v : (D.defauts[k]||''); };
+const defOf = k => { const v = myDef(k); return v!=null ? v : (k==='type' ? TY_DEF : ''); };
 function setMyDef(k, v){
   if(!D.ui.uid){ D.ui.uid = uid(); touch(); }
   const a = myAll(), o = a[D.ui.uid] || {}; if(v==null) delete o[k]; else o[k] = v; a[D.ui.uid] = o;
   try{ localStorage.setItem(MYDEF_KEY, JSON.stringify(a)); }catch(e){ toast('Valeur personnelle non mémorisée : stockage du navigateur indisponible.', true); }
 }
+/* 2.1.0 : fin des valeurs communes (defauts). Une fois, à l'ouverture : elles deviennent les valeurs personnelles de ce navigateur
+   qui n'en a pas, et sont écrites dans les saisies où le lieu ou les intervenants sont vides (affichage et analyses inchangés), puis vidées. */
+function dropCommon(){
+  const d = D.defauts || {}, has = (k,v) => !!v && D.listes[DEF_L[k]].some(x=>x.id===v);
+  if(!['lieu','intervenant','mode'].some(k=>d[k]) && (!d.type || d.type===TY_DEF)) return false;
+  const mine = D.ui.uid ? myAll()[D.ui.uid] || {} : {};
+  ['lieu','intervenant','type','mode'].forEach(k=>{ if(mine[k]===undefined && has(k, d[k])) setMyDef(k, d[k]); });
+  D.entrees.forEach(e=>{ if(!e.lieuId && has('lieu', d.lieu)) e.lieuId = d.lieu;
+    if(!(e.intervIds||[]).length && has('intervenant', d.intervenant)) e.intervIds = [d.intervenant]; });
+  D.defauts = {lieu:'', intervenant:'', type:TY_DEF, mode:''};
+  touch(); return true;
+}
+/* 2.1.0 : statut « Résolu » fusionné avec « Clos » (écrit dans les tickets) */
+function fixClos(){ let n = 0; D.tickets.forEach(t=>{ if(t.statut==='Résolu'){ t.statut = 'Clos'; n++; } }); if(n) touch(); return n; }
+/* mode de contact : demandé seulement si l'activité cite une autre personne que celle qui saisit
+   (vous-même = votre intervenant par défaut, Réglages ; sans lui, tout intervenant cité) */
+const needMode = ids => { const me = myDef('intervenant') || ''; return (ids && ids.length ? ids : (me ? [me] : [])).some(id=>id!==me); };
 const envTxt = e => lname('envs', e.envId);
 /* commentaire privé : affiché seulement dans l'application, masqué par défaut ; jamais exporté ni analysé */
 const pvB = e => e.prive ? '<div class="pv"><button class="btn ghost sm" data-pv title="Afficher ou masquer le commentaire privé">'+ic('lock')+' Commentaire privé</button><div class="pvt" hidden>'+esc(e.prive)+'</div></div>' : '';
@@ -1059,7 +1097,7 @@ document.addEventListener('click', ev=>{ const b = ev.target.closest && ev.targe
   ev.stopPropagation(); ev.preventDefault(); const t = b.nextElementSibling; t.hidden = !t.hidden; }, true);
 const critB = c => c ? '<span class="b '+(c==='Bloquante'?'dg':c==='Haute'?'q':c==='Moyenne'?'in':'')+'">'+esc(c)+'</span>' : '';
 const tkOpts = sel => opt('','—',sel)+D.tickets.slice().sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}))
-  .filter(t=>t.statut!=='Clos' || t.id===sel).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), sel)).join('');
+  .filter(t=>!tkDone(t) || t.id===sel).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), sel)).join('');
 /* thèmes proposés pour un projet : ceux qui lui sont associés, et ceux qui ne sont associés à aucun projet */
 const themesOf = pid => D.listes.themes.filter(t=>!t.off && (!pid || !t.projets.length || t.projets.includes(pid)));
 
@@ -1099,22 +1137,21 @@ const selectable = v => !!v && pickItems().some(x=>x.v===v && x.sel);
 const itLabel = it => (it.c ? it.c+' · ' : '')+it.l;
 const norm = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 /* choix de tickets par recherche (numéro, mot du titre, éditeur) : tickets retenus en pastilles, retrait par la croix ;
-   ids est modifiée sur place. Tickets clos non proposés. */
-function tkPicker(wrap, ids, onChange){
+   ids est modifiée sur place. Tickets clos non proposés, sauf si all() est vrai (case de la saisie). */
+function tkPicker(wrap, ids, onChange, all){
   wrap.classList.add('pick');
   wrap.innerHTML = '<div class="chips" style="margin-bottom:6px"></div><input type="text" placeholder="Tapez un numéro, un mot du titre ou un éditeur…" autocomplete="off"><div class="pl"></div>';
   const chips = wrap.firstChild, inp = wrap.querySelector('input'), list = wrap.querySelector('.pl');
   let items = [], k = -1;
   const drawChips = () => {
     /* même présentation que les tickets déduits du jalon : badge, icône, numéro ; titre au survol */
-    chips.innerHTML = ids.map(id=>{ const t = byId(D.tickets,id); return t ? '<span class="b q" title="'+esc(t.titre||'')+'">'+ic('ticket')+' '+esc(t.num)+
-      '<button class="tkx" data-tkx="'+id+'" title="Retirer ce ticket">'+ic('x')+'</button></span>' : ''; }).join('');
+    chips.innerHTML = ids.map(id=>{ const t = byId(D.tickets,id); return t ? tkB(t, '<button class="tkx" data-tkx="'+id+'" title="Retirer ce ticket">'+ic('x')+'</button>') : ''; }).join('');
     chips.style.display = ids.length ? '' : 'none';
     chips.querySelectorAll('[data-tkx]').forEach(b=>b.onclick = ev=>{ ev.preventDefault(); ids.splice(ids.indexOf(b.dataset.tkx),1); drawChips(); inp.focus(); onChange(); }); };
   const draw = () => { const q = norm(inp.value).split(/\s+/).filter(Boolean);
-    items = D.tickets.filter(t=>t.statut!=='Clos' && !ids.includes(t.id) && q.every(w=>norm(t.num+' '+(t.titre||'')+' '+lname('editeurs',t.editeurId)).includes(w)))
+    items = D.tickets.filter(t=>((all && all()) || !tkDone(t)) && !ids.includes(t.id) && q.every(w=>norm(t.num+' '+(t.titre||'')+' '+lname('editeurs',t.editeurId)).includes(w)))
       .sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}));
-    list.innerHTML = items.length ? items.map((t,i)=>'<div class="po'+(/Résolu/.test(t.statut||'')?' done':'')+(i===k?' k':'')+'" data-i="'+i+'"><span class="c">'+esc(t.num)+'</span><span>'+esc(t.titre||'')+'</span>'+
+    list.innerHTML = items.length ? items.map((t,i)=>'<div class="po'+(tkDone(t)?' done':'')+(i===k?' k':'')+'" data-i="'+i+'"><span class="c">'+tkIc(t)+' '+esc(t.num)+'</span><span>'+esc(t.titre||'')+'</span>'+
       '<span class="sub3">'+esc([lname('editeurs',t.editeurId), t.statut||'Ouvert'].filter(Boolean).join(' · '))+'</span></div>').join('') : '<div class="empty">Aucun ticket ne correspond.</div>'; };
   const add = t => { ids.push(t.id); inp.value = ''; k = -1; wrap.classList.remove('open'); drawChips(); inp.focus(); onChange(); };
   const openList = () => { k = -1; draw(); wrap.classList.add('open'); };
@@ -1131,13 +1168,13 @@ function tkPicker(wrap, ids, onChange){
   drawChips();
   return { refresh:drawChips, input:inp };
 }
-function picker(wrap, value, onPick){
+function picker(wrap, value, onPick, showAll){
   const inp = wrap.querySelector('input'), list = document.createElement('div'); list.className = 'pl'; wrap.appendChild(list);
   let items = [], k = -1, cur = value;
   const label = v => { const it = pickItems().find(x=>x.v===v); return it ? itLabel(it) : ''; };
   inp.value = label(value);
   const draw = () => {
-    const q = norm(inp.value).split(/\s+/).filter(Boolean), all = pickItems().filter(x=>!x.done || x.v===cur);
+    const q = norm(inp.value).split(/\s+/).filter(Boolean), all = pickItems().filter(x=>(showAll && showAll()) || !x.done || x.v===cur);
     const match = x => !wrap.dataset.typed || q.every(w=>norm(x.c+' '+x.l+' '+x.s+' '+x.g+' '+(x.jl||'')).includes(w));
     const shown = all.filter(x=>x.k==='jh' ? all.some(y=>y.pj===x.id && match(y)) : match(x));  /* terminés masqués, sauf la valeur en cours */
     items = shown.filter(x=>x.sel);
@@ -1198,12 +1235,13 @@ function sumBy(list, keyFn){ const m = new Map(); list.forEach(e=>{ let ks = key
   ks.forEach(k=>{ const o = m.get(k) || {k, min:0, n:0, blq:0, last:''}; o.min += e.duree||0; o.n++; if(isBlq(e)) o.blq++; if(e.date>o.last) o.last = e.date; m.set(k,o); }); });
   return [...m.values()].sort((a,b)=>b.min-a.min); }
 const tot = l => l.reduce((a,e)=>a+(e.duree||0),0);
-let AGM = '';  /* mois affiché dans l'agenda (AAAA-MM) */
+let AGM = '';
+let SAI_ALL = false;  /* saisie : afficher les jalons, sous-jalons terminés ou abandonnés et les tickets clos (gardé pendant la session) */  /* mois affiché dans l'agenda (AAAA-MM) */
 function pHome(m){
   const t = today(), w0 = monday(t), m0 = t.slice(0,8)+'01', d30 = addDays(t,-30);
   const E = D.entrees, inR = (a,b) => E.filter(e=>e.date>=a && e.date<=b);
   const wk = inR(w0,t), mo = inR(m0,t), blq = inR(d30,t).filter(e=>isBlq(e));
-  const tko = D.tickets.filter(x=>!/Résolu|Clos/.test(x.statut||''));
+  const tko = D.tickets.filter(x=>!tkDone(x));
   const kpi = (sh, n, s, icn, cls, goTo) => '<div class="card kpi w3" data-go="'+goTo+'"><div class="top"><span class="sh">'+sh+'</span><span class="av '+cls+'">'+ic(icn)+'</span></div><div class="n">'+n+'</div><div class="s">'+s+'</div></div>';
   const th = sumBy(mo, e=>{ const r = res(e); return r.th ? r.th.nom : 'Sans thème'; });
   const max = Math.max(1, ...th.map(x=>x.min));
@@ -1267,12 +1305,14 @@ function pSaisie(m){
      '<div class="times" style="margin-top:10px"><div><label class="f">Début</label><input type="time" id="fDeb" value="'+esc(f.debut)+'"></div>'+
        '<div><label class="f">Fin</label><input type="time" id="fFin" value="'+esc(f.fin)+'"></div>'+
        '<div><label class="f">Durée</label><input type="text" id="fDur" value="'+esc(f.duree)+'"></div></div>'+
-     [[0,15,30,45],[60,90,120,180,240]].map(r=>'<div class="qd">'+r.map(x=>'<button class="btn sm" data-qd="'+x+'">'+(x<60?x+' min':fdur(x))+'</button>').join('')+'</div>').join('')+
+     [[0,10,15,30,45],[60,90,120,180,240]].map(r=>'<div class="qd">'+r.map(x=>'<button class="btn sm" data-qd="'+x+'">'+(x<60?x+' min':fdur(x))+'</button>').join('')+'</div>').join('')+
      '<div style="margin-top:12px"><label class="f">Type</label><div class="seg" id="fType">'+D.listes.types.filter(x=>!x.off || x.id===f.type).map(x=>'<button class="btn'+(TY_CLS[x.id]?' t-'+TY_CLS[x.id]:'')+(f.type===x.id?' on':'')+'" data-t="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
      '<div style="margin-top:10px" id="fEnvW"><label class="f">Environnement</label><div class="seg" id="fEnv" title="Cliquer de nouveau pour retirer">'+D.listes.envs.filter(x=>!x.off || x.id===f.envId).map(x=>'<button class="btn'+(f.envId===x.id?' on':'')+'" data-en="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
-     '<div style="margin-top:10px"><label class="f">Mode de contact</label><div class="seg" id="fMode" title="Cliquer de nouveau pour retirer">'+D.listes.modes.filter(x=>!x.off || x.id===f.modeId).map(x=>'<button class="btn'+(f.modeId===x.id?' on':'')+'" data-mo="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
+     '<div style="margin-top:10px" id="fModeW"><label class="f">Mode de contact <span class="req">*</span></label><div class="seg" id="fMode" title="Cliquer de nouveau pour retirer">'+D.listes.modes.filter(x=>!x.off || x.id===f.modeId).map(x=>'<button class="btn'+(f.modeId===x.id?' on':'')+'" data-mo="'+x.id+'">'+esc(x.nom)+'</button>').join('')+'</div></div>'+
    '</div><div>'+
-     '<label class="f">Jalon / sous-jalon <span class="req">*</span></label><div style="display:flex;gap:6px"><div class="pick" id="fPick" style="flex:1"><input type="text" placeholder="Tapez un code, un mot du libellé ou un thème…" autocomplete="off"></div><span id="fFav"></span></div>'+
+     '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><label class="f">Jalon / sous-jalon <span class="req">*</span></label>'+
+       '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="fAll"'+(SAI_ALL?' checked':'')+' style="width:auto"> Afficher les terminés et clos</label></div>'+
+     '<div style="display:flex;gap:6px"><div class="pick" id="fPick" style="flex:1"><input type="text" placeholder="Tapez un code, un mot du libellé ou un thème…" autocomplete="off"></div><span id="fFav"></span></div>'+
      '<div class="resolved" id="fRes"></div>'+
      '<div class="rowlab" id="fFavs"></div><div class="rowlab" id="fRec"></div>'+
      '<div class="frow" style="margin-top:10px"><div style="flex:1;min-width:150px"><label class="f">Lieu</label><select id="fLieu">'+lopts('lieux', f.lieuId, '(par défaut)')+'</select></div>'+
@@ -1289,7 +1329,7 @@ function pSaisie(m){
      '<span class="hint" style="margin-left:auto" id="fErr"></span></div></div>'+
    '<div class="card"><div class="ch"><h3>'+ic('list')+'Activités du '+frl(f.date)+'</h3><span class="m" id="dTot"></span></div><div id="dList"></div></div>';
   icons(m);
-  const P = picker($('fPick'), f.ref, v=>{ f.ref = v; showRes(); });
+  const P = picker($('fPick'), f.ref, v=>{ f.ref = v; showRes(); }, ()=>SAI_ALL);
   const select = v => { f.ref = v; P.set(v); showRes(); $('fCom').focus(); };
   function showRes(){
     const el = $('fRes'); if(!el) return;
@@ -1298,13 +1338,13 @@ function pSaisie(m){
     if(!f.ref){ el.innerHTML = '<span class="hint">Le projet, le thème, le jalon, le ticket et le COPIL se déduisent du sous-jalon choisi.</span>'; return; }
     const r = res(f);
     el.innerHTML = (r.pj ? '<span class="b">'+esc(r.pj.nom)+'</span>' : '')+(r.th ? '<span class="b pr">'+esc(r.th.nom)+'</span>' : '')+
-      (r.sj && r.j ? '<span class="b" title="'+esc(r.j.libelle||'')+'">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+r.tks.map(t=>'<span class="b q" title="'+esc(t.titre||'')+'">'+ic('ticket')+' '+esc(t.num)+'</span>').join('')+
+      (r.sj && r.j ? '<span class="b" title="'+esc(r.j.libelle||'')+'">Jalon '+esc(r.j.code||r.j.libelle)+'</span>' : '')+tkBs(r.tks)+
       (r.cp ? '<span class="b in">'+esc(r.cp.code)+'</span>' : '');
   }
   /* favoris et derniers utilisés : un clic sélectionne */
   function chips(){
     const it = v => pickItems().find(x=>x.v===v);
-    const row = (lab, L, star) => { const items = L.map(it).filter(x=>x && (!x.done || x.v===f.ref));
+    const row = (lab, L, star) => { const items = L.map(it).filter(x=>x && (SAI_ALL || !x.done || x.v===f.ref));
       return '<span class="hint">'+lab+'</span>'+(items.length ? items.map(x=>'<span class="chip'+(x.v===f.ref?' on':'')+'" data-r="'+x.v+'" title="'+esc(x.l)+'">'+
         (star?'<span class="st">'+ic('star')+'</span>':'')+(x.c?'<b>'+esc(x.c)+'</b> ':'')+esc(x.l)+'</span>').join('')
         : '<span class="hint" style="opacity:.7">'+(star?'aucun : cliquez sur l\'étoile à côté du jalon choisi.':'aucun.')+'</span>'); };
@@ -1316,6 +1356,7 @@ function pSaisie(m){
     $('fInt').innerHTML = ivChips(f.intervIds);
     $('fInt').querySelectorAll('[data-iv]').forEach(c=>c.onclick = ()=>{ const id = c.dataset.iv, i = f.intervIds.indexOf(id);
       if(i>=0) f.intervIds.splice(i,1); else f.intervIds.push(id); intervs(); });
+    $('fModeW').style.display = needMode(f.intervIds) ? '' : 'none';
   }
   /* durée : début + fin → durée ; début + durée → fin */
   function calc(src){
@@ -1336,7 +1377,8 @@ function pSaisie(m){
   const links = () => { $('fTkW').classList.toggle('hl', needLink(f.type)); $('fAttW').style.display = needAtt(f.type) ? '' : 'none'; };
   $('fType').querySelectorAll('[data-t]').forEach(b=>b.addEventListener('click', links)); links();
   $('fAtt').onchange = e=>f.attenteId = e.target.value;
-  tkPicker($('fTk'), f.ticketIds, ()=>{});
+  tkPicker($('fTk'), f.ticketIds, ()=>{}, ()=>SAI_ALL);
+  $('fAll').onchange = e=>{ SAI_ALL = e.target.checked; chips(); };
   $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f)}, t=>{ f.ticketIds.push(t.id); }); };
   $('fCom').oninput = e=>f.commentaire = e.target.value;
   $('fPrivOn').onchange = e=>{ $('fPrivW').style.display = e.target.checked ? '' : 'none'; $('fPrivH').style.display = e.target.checked ? 'none' : ''; if(e.target.checked) $('fPriv').focus(); };
@@ -1358,10 +1400,11 @@ function pSaisie(m){
     if(!f.date) err.push('date');
     if(d==null) err.push('durée (ou début et fin)');
     if(!f.ref) err.push('jalon ou sous-jalon');
+    if(needMode(f.intervIds) && !f.modeId) err.push('mode de contact');
     else if(!selectable(f.ref)) err.push('un sous-jalon (ce jalon a des sous-jalons)');
     if(err.length){ $('fErr').innerHTML = '<span style="color:var(--dang)">À compléter : '+err.join(', ')+'.</span>'; return; }
     if(d > 14*60){ $('fErr').innerHTML = '<span style="color:var(--dang)">Durée supérieure à 14 h : vérifiez.</span>'; return; }
-    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:f.modeId||'', envId:f.envId||'', attenteId:needAtt(f.type) ? f.attenteId||'' : '',
+    const rec = {id:f.id||uid(), date:f.date, debut:f.debut||'', fin:f.fin||'', duree:d, ref:f.ref, type:f.type||defOf('type')||TY_DEF, modeId:needMode(f.intervIds) ? f.modeId||'' : '', envId:f.envId||'', attenteId:needAtt(f.type) ? f.attenteId||'' : '',
       commentaire:(f.commentaire||'').trim(), prive:(f.prive||'').trim(), lieuId:f.lieuId||myDef('lieu')||'', intervIds:f.intervIds.length ? f.intervIds.slice() : (myDef('intervenant') ? [myDef('intervenant')] : []), ticketIds:f.ticketIds.slice(), maj:new Date().toISOString()};
     const i = D.entrees.findIndex(e=>e.id===rec.id);
     if(i>=0) D.entrees[i] = Object.assign(D.entrees[i], rec); else { rec.cree = rec.maj; D.entrees.push(rec); }
@@ -1459,7 +1502,7 @@ function pJournal(m){
         cell('ref', esc(refLabel(e)))+'<td>'+esc(r.th?r.th.nom:'')+'</td>'+
         cell('type', typeB(e.type)+(e.attenteId?'<div class="hint">attente : '+esc(attTxt(e))+'</div>':''))+cell('mode', esc(modeTxt(e)))+cell('env', esc(envTxt(e)))+
         cell('com', esc(e.commentaire)+pvB(e), 'cm')+cell('lieu', esc(r.lieu?r.lieu.nom:''))+cell('interv', esc(intervTxt(r)))+
-        cell('ticket', esc(tkNums(r.tks)))+'<td>'+esc(r.cp?r.cp.code:'')+'</td>'+
+        cell('ticket', tkBs(r.tks))+'<td>'+esc(r.cp?r.cp.code:'')+'</td>'+
         '<td class="act"><button class="btn ghost ic" data-ed="'+e.id+'" title="Ouvrir dans la saisie">'+ic('edit')+'</button><button class="btn ghost ic dg" data-del="'+e.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>'; }).join('')+
       '</tbody><tfoot><tr><td colspan="2">Total</td><td class="n">'+hdec(tt)+' h</td><td colspan="11"></td></tr></tfoot></table>'+(L.length>1500?'<div class="cfoot hint">Affichage limité aux 1 500 premières lignes ; l\'export Excel contient tout.</div>':'')
       : '<div class="empty">Aucune saisie ne correspond aux filtres.</div>';
@@ -1597,8 +1640,8 @@ const RDEF = {
   tickets:{t:'Tickets', one:'ticket', icon:'ticket', arr:()=>D.tickets, key:'num', fields:[
     ['num','Numéro','text',1],['titre','Titre','text',1],['editeurId','Éditeur','editeur'],['ouvert','Date d\'ouverture','date'],['criticite','Criticité','sel:CRIT'],
     ['lien','Lien','text',0,'https://…'],['statut','Statut','sel:STAT_TK'],['clos','Date de clôture','date'],['description','Description','textarea'],['echanges','Échanges','echanges']],
-    cols:[['N°',x=>'<b>'+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('editeurs',x.editeurId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
-      ['Statut',x=>'<span class="b '+(/Résolu|Clos/.test(x.statut||'')?'ok':'q')+'">'+esc(x.statut||'Ouvert')+'</span>'],['Délai',x=>x.ouvert?Math.round(((x.clos?pd(x.clos):pd(today()))-pd(x.ouvert))/864e5)+' j':'','n'],
+    cols:[['N°',x=>'<b style="white-space:nowrap">'+tkIc(x)+' '+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('editeurs',x.editeurId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
+      ['Statut',x=>'<span class="b '+(tkDone(x)?'tkc':'q')+'">'+esc(tkDone(x)?'Clos':x.statut||'Ouvert')+'</span>'],['Délai',x=>x.ouvert?Math.round(((x.clos?pd(x.clos):pd(today()))-pd(x.ouvert))/864e5)+' j':'','n'],
       ['Échanges',x=>x.echanges.length ? x.echanges.length+' · dernier '+fr(x.echanges.map(y=>y.date).sort().pop()) : ''],
       ['Lien',x=>/^https?:\/\//i.test(x.lien||'') ? '<a href="'+esc(x.lien)+'" target="_blank" rel="noopener noreferrer" data-stop>'+ic('link')+'</a>' : esc(x.lien||'')],
       ['Heures',x=>hdec(minOf(e=>res(e).tks.includes(x))),'n']],
@@ -1610,20 +1653,20 @@ const RDEF = {
       ['Sous-jalons',x=>D.sj.filter(s=>s.copilId===x.id).map(s=>esc(s.code)).join(', ')],['Heures',x=>hdec(minOf(e=>res(e).cp===x)),'n']],
     used:x=>D.sj.some(s=>s.copilId===x.id)}
 };
-let TK_ED = '', TK_HIDE = true;  /* page Tickets, gardés pendant la session : filtre éditeur ('' tous, '-' sans éditeur), masquer les résolus */
+let TK_ED = '', TK_HIDE = true;  /* page Tickets, gardés pendant la session : filtre éditeur ('' tous, '-' sans éditeur), masquer les clos */
 function pRefTab(m, tab){
   const R = RDEF[tab], tk = tab==='tickets';
   const K = keep(tab, {q:''}); let q = norm(K.q);
   m.innerHTML = head('Pilotage', R.t, '<button class="btn pr" id="rAdd">'+ic('plus')+' Ajouter un '+R.one+'</button>')+
     '<div class="tools"><input type="search" id="rQ" placeholder="Filtrer…" value="'+esc(K.q)+'">'+
     (tk ? '<select id="rEd" style="width:auto">'+opt('','Tous éditeurs',TK_ED)+opt('-','Sans éditeur',TK_ED)+D.listes.editeurs.filter(x=>!x.off || x.id===TK_ED).map(x=>opt(x.id,x.nom,TK_ED)).join('')+'</select>'+
-      '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHideR"'+(TK_HIDE?' checked':'')+' style="width:auto"> Masquer les résolus</label>'+
+      '<label class="hint" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="rHideR"'+(TK_HIDE?' checked':'')+' style="width:auto"> Masquer les clos</label>'+
       '<button class="btn" id="rEdSet" style="display:none"></button>' : '')+
     (tk ? '' : '<span class="sp"></span><span class="hint">Cliquer une ligne pour la modifier'+(tab==='jalons'||tab==='sj'?' · l\'étoile ajoute aux favoris de la saisie':'')+'.</span>')+'</div>'+
     '<div class="card"><div class="scroll" id="rT"></div></div>';
   function draw(){
     if(tk && TK_ED && TK_ED!=='-' && !byId(D.listes.editeurs,TK_ED)) TK_ED = '';
-    const L = R.arr().filter(x=>!q || norm(JSON.stringify(x)).includes(q)).filter(x=>!tk || !TK_ED || (TK_ED==='-' ? !x.editeurId : x.editeurId===TK_ED)).filter(x=>!tk || !TK_HIDE || x.statut!=='Résolu').sort(tab==='tickets' ? (a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}) : cmpCode);
+    const L = R.arr().filter(x=>!q || norm(JSON.stringify(x)).includes(q)).filter(x=>!tk || !TK_ED || (TK_ED==='-' ? !x.editeurId : x.editeurId===TK_ED)).filter(x=>!tk || !TK_HIDE || !tkDone(x)).sort(tab==='tickets' ? (a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}) : cmpCode);
     $('rT').innerHTML = L.length ? '<table><thead><tr>'+R.cols.map(c=>'<th'+(c[2]?' class="n"':'')+'>'+c[0]+'</th>').join('')+'<th></th></tr></thead><tbody>'+
       L.map(x=>'<tr class="clik'+(/Terminé|Abandonné|Clos|Résolu/.test(x.statut||'')?' off':'')+'" data-id="'+x.id+'">'+R.cols.map(c=>'<td'+(c[2]?' class="n"':'')+'>'+c[1](x)+'</td>').join('')+
         '<td class="act"><button class="btn ghost ic dg" data-del="'+x.id+'" title="Supprimer">'+ic('trash')+'</button></td></tr>').join('')+'</tbody></table>'
@@ -1689,10 +1732,10 @@ function refForm(tab, x, preset, done){
     draw(); }
   /* sous-jalon : tickets liés (ajout par la liste, retrait par la croix) */
   if($('r_ticketIds')){ const ids = v.ticketIds, draw = ()=>{
-      $('r_ticketIds_l').innerHTML = ids.length ? ids.map(id=>{ const t = byId(D.tickets,id); return t ? '<span class="chip on" style="max-width:none" title="'+esc(t.titre||'')+'"><span style="max-width:300px;overflow:hidden;text-overflow:ellipsis">'+esc(t.num)+(t.titre?' · '+esc(t.titre):'')+'</span>'+
+      $('r_ticketIds_l').innerHTML = ids.length ? ids.map(id=>{ const t = byId(D.tickets,id); return t ? '<span class="chip on" style="max-width:none" title="'+esc((t.titre||'')+(tkDone(t)?' (clos)':''))+'"><span style="max-width:300px;overflow:hidden;text-overflow:ellipsis">'+tkIc(t)+' '+esc(t.num)+(t.titre?' · '+esc(t.titre):'')+'</span>'+
         '<button class="btn ghost ic dg sm" data-tkx="'+id+'" title="Retirer ce ticket">'+ic('x')+'</button></span>' : ''; }).join('') : '<span class="hint">Aucun ticket lié.</span>';
       $('r_ticketIds').innerHTML = opt('','+ Lier un ticket…','')+D.tickets.slice().sort((a,b)=>String(b.num).localeCompare(String(a.num),'fr',{numeric:true}))
-        .filter(t=>t.statut!=='Clos' && !ids.includes(t.id)).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), '')).join('');
+        .filter(t=>!tkDone(t) && !ids.includes(t.id)).map(t=>opt(t.id, t.num+(t.titre?' · '+t.titre:''), '')).join('');
       $('r_ticketIds_l').querySelectorAll('[data-tkx]').forEach(b=>b.onclick = ev=>{ ev.preventDefault(); ids.splice(ids.indexOf(b.dataset.tkx),1); draw(); });
       };
     $('r_ticketIds').onchange = e=>{ if(e.target.value && !ids.includes(e.target.value)) ids.push(e.target.value); draw(); };
@@ -1764,11 +1807,11 @@ function pRef(m){
         '<button class="btn ghost sm" data-off="'+k+':'+x.id+'">'+(x.off?'Afficher':'Masquer')+'</button><button class="btn ghost ic dg" data-ldel="'+k+':'+x.id+'">'+ic('trash')+'</button></td></tr>').join('')+
       '</tbody></table></div><div class="cfoot"><input type="text" placeholder="Ajouter…" data-add="'+k+'"></div></div>').join('')+'</div>';
   const used = (k,id) => ({themes:()=>D.jalons.some(j=>j.themeId===id), projets:()=>D.jalons.some(j=>j.projetId===id),
-    lieux:()=>D.entrees.some(e=>e.lieuId===id)||D.defauts.lieu===id,
-    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.defauts.intervenant===id,
+    lieux:()=>D.entrees.some(e=>e.lieuId===id),
+    intervenants:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id)),
     editeurs:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.tickets.some(t=>t.editeurId===id),
-    types:()=>id===TY_BLQ||D.entrees.some(e=>e.type===id)||D.defauts.type===id,
-    modes:()=>D.entrees.some(e=>e.modeId===id)||D.defauts.mode===id,
+    types:()=>id===TY_BLQ||id===TY_DEF||D.entrees.some(e=>e.type===id),
+    modes:()=>D.entrees.some(e=>e.modeId===id),
     envs:()=>D.entrees.some(e=>e.envId===id)})[k]();
   m.querySelectorAll('[data-add]').forEach(i=>i.onkeydown = e=>{ if(e.key!=='Enter') return; const v = i.value.trim(), k = i.dataset.add; if(!v) return;
     if(D.listes[k].some(x=>norm(x.nom)===norm(v))){ toast('Cette valeur existe déjà.', true); return; }
@@ -1800,7 +1843,7 @@ const CF_F = {date:'Date', debut:'Début', fin:'Fin', duree:'Durée (min)', ref:
   autres:'Autres participants', projets:'Projets', criticite:'Criticité', lien:'Lien', ouverture:'Ouverture', cloture:'Clôture', instance:'Instance', objet:'Objet'};
 function cfWhat(c){
   const k = c.cle, v = (c.garde.v && typeof c.garde.v==='object' ? c.garde.v : c.ecarte.v) || {};
-  if(k.startsWith('x:')) return ({ui:'Réglages (titre, logo, thème)', defauts:'Valeurs par défaut communes'})[k.slice(2)] || k.slice(2);
+  if(k.startsWith('x:')) return ({ui:'Réglages (titre, logo, thème)', defauts:'Valeurs par défaut communes (anciennes versions)'})[k.slice(2)] || k.slice(2);
   if(k.startsWith('fav:')) return 'Favori';
   const pre = k.slice(0, k.indexOf(':'));
   if(pre.startsWith('listes.')) return 'Référentiel · '+(CF_L[pre.slice(7)]||pre.slice(7))+' · '+(v.nom||'');
@@ -1862,16 +1905,11 @@ function pReglages(m){
      '<div style="flex:1;min-width:180px"><label class="f">Taille du logo : <b id="lgHv">'+(+D.ui.logoH||30)+' px</b></label><input type="range" id="lgH" min="20" max="64" step="1" value="'+(+D.ui.logoH||30)+'"></div></div>'+
      '<div class="cfoot"><button class="btn" id="lgAdd">'+ic('upload')+' Choisir une image…</button><button class="btn ghost dg" id="lgDel">Retirer le logo</button><span class="hint">PNG, JPG ou SVG, 300 Ko maximum.</span></div></div>'+
    '<div class="card w6"><div class="ch"><h3>'+ic('users')+'Valeurs par défaut de la saisie</h3></div><div class="fgrid">'+
-     '<div class="full"><b>Mes valeurs</b> <span class="hint">mémorisées dans ce navigateur, pour ce fichier de données</span></div>'+
-     [['lieu','Lieu'],['intervenant','Intervenant'],['type','Type'],['mode','Mode de contact']].map(([k,l])=>{ const v = myDef(k), c = lname(DEF_L[k], D.defauts[k]);
-       return '<div><label class="f">'+l+'</label><select data-my="'+k+'">'+opt('*','Valeur commune'+(c?' ('+c+')':' (aucune)'),v==null?'*':v)+(k!=='type'?opt('','— aucune',v==null?'*':v):'')+
-         D.listes[DEF_L[k]].filter(x=>!x.off || x.id===v).map(x=>opt(x.id,x.nom,v==null?'*':v)).join('')+'</select></div>'; }).join('')+
-     '<div class="full" style="margin-top:6px"><b>Valeurs communes</b> <span class="hint">enregistrées dans le fichier, pour les personnes sans valeur personnelle</span></div>'+
-     '<div><label class="f">Lieu par défaut</label><select id="uL">'+lopts('lieux',D.defauts.lieu,'—')+'</select></div>'+
-     '<div><label class="f">Intervenant par défaut</label><select id="uI">'+lopts('intervenants',D.defauts.intervenant,'—')+'</select></div>'+
-     '<div><label class="f">Type par défaut</label><select id="uTy">'+lopts('types',D.defauts.type)+'</select></div>'+
-     '<div><label class="f">Mode de contact par défaut</label><select id="uMo">'+lopts('modes',D.defauts.mode,'—')+'</select></div>'+
-     '<div class="full hint">Une nouvelle saisie part de vos valeurs, sinon des valeurs communes. Les saisies déjà enregistrées ne changent pas.</div></div></div>'+
+     '<div class="full hint">Mémorisées dans ce navigateur, pour ce fichier de données : chaque personne a les siennes.</div>'+
+     [['lieu','Lieu'],['intervenant','Vous-même (intervenant)'],['type','Type'],['mode','Mode de contact']].map(([k,l])=>{ const v = k==='type' ? defOf('type') : (myDef(k)||'');
+       return '<div><label class="f">'+l+'</label><select data-my="'+k+'">'+(k!=='type'?opt('','— aucune',v):'')+
+         D.listes[DEF_L[k]].filter(x=>!x.off || x.id===v).map(x=>opt(x.id,x.nom,v)).join('')+'</select></div>'; }).join('')+
+     '<div class="full hint">Une nouvelle saisie part de ces valeurs. Les saisies déjà enregistrées ne changent pas. Le mode de contact n\'est demandé que si l\'activité cite un autre intervenant que vous-même.</div></div></div>'+
    '<div class="card w6"><div class="ch"><h3>'+ic('folder')+'Fichier de données</h3></div><div class="cb">'+
      '<p class="lead">'+(SRC.mode==='fs' ? 'Dossier <b>'+esc(SRC.dir?SRC.dir.name:'')+'</b>. Enregistrement automatique dans le fichier de cette page (<span class="mono">conf\\use\\'+esc(P.me.id)+'.json</span>) ; '+
          'les autres sessions (autres pages, autres postes) sont relues toutes les '+SYNC_S+' s. Une copie par jour des données dans <span class="mono">conf\\backup</span>.</p>'+
@@ -1885,11 +1923,7 @@ function pReglages(m){
   $('uT').onchange = e=>{ D.ui.titre = e.target.value.trim() || 'Suivi Projets'; touch(); applyUi(); };
   $('uS').onchange = e=>{ D.ui.soustitre = e.target.value.trim(); touch(); applyUi(); };
   $('uTh').onchange = e=>{ D.ui.theme = e.target.value; touch(); applyUi(); };
-  $('uL').onchange = e=>{ D.defauts.lieu = e.target.value; touch(); };
-  $('uI').onchange = e=>{ D.defauts.intervenant = e.target.value; touch(); };
-  $('uTy').onchange = e=>{ D.defauts.type = e.target.value; touch(); };
-  $('uMo').onchange = e=>{ D.defauts.mode = e.target.value; touch(); };
-  m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value==='*' ? null : s.value); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
+  m.querySelectorAll('[data-my]').forEach(s=>s.onchange = ()=>{ setMyDef(s.dataset.my, s.value || null); if(draft && !draft.id && !draft.ref && !draft.commentaire) draft = null; toast('Valeur personnelle enregistrée dans ce navigateur.'); });
   if($('uDir')) $('uDir').onclick = linkDir;
   if($('uRel')) $('uRel').onclick = async ()=>{ if(SRC.dirty) await save(); await sync(true); toast('Autres sessions relues.'); };
   if($('uNom')) $('uNom').onchange = e=>{ setNom(e.target.value); toast('Nom enregistré dans ce navigateur.'); };
@@ -2007,7 +2041,7 @@ function exportAll(){
 $('xlsAll').onclick = ()=>{ if(D) exportAll(); };
 $('saveBtn').onclick = ()=>{ if(D) save(); };
 
-window.APP = {_openDir:openDir, _sync:sync, _save:save, _P:P, applyUi, start, blank, get D(){ return D; }, go, parseDur, check, res};
+window.APP = {_openDir:openDir, _sync:sync, _save:save, _P:P, applyUi, start, blank, get D(){ return D; }, go, parseDur, check, res, myDef, needMode};
 boot(); chronoTick();
 })();
 </script>
