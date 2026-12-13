@@ -322,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.3.3';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -754,7 +754,11 @@ function sync(force){
     let ch = false;
     try{ ch = (await loadBase(force)) | (await readOthers(force)); P.lastSync = Date.now(); }
     catch(e){ console.error(e); if(force) toast('Lecture des autres sessions impossible : '+(e.message||e), true); }
-    if((ch || P.pending || force) && apply()){ try{ await compact(); }catch(e){ console.error(e); } }
+    /* regroupement à chaque relecture, même sans fichier modifié (une session devient inutilisée par le simple passage du temps) ;
+       pas tant qu'une fusion attend (écran en cours de modification) : la dernière fusion doit couvrir les fichiers lus */
+    if(ch || P.pending || force){ if(apply()){ try{ await compact(); }catch(e){ console.error(e); } } }
+    else { try{ await compact(); }catch(e){ console.error(e); } }
+    if($('uSess')) $('uSess').innerHTML = '<label class="f">Sessions</label>'+sessTable();
     status();
     if(P.metaDirty || P.unsaved || SRC.dirty) save();  /* dont reprise après un enregistrement en échec ou un fichier repris */
   });
