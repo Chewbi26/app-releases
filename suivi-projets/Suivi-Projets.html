@@ -322,7 +322,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <script>
 (function(){
 "use strict";
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 const FORMAT = 'suivi-projets', OLD_FORMAT = 'suivi-projet-dpi', DATA_FORMAT = 8, DFILE = 'suivi-projets.json';
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -410,7 +410,7 @@ const isBlq = e => e.type===TY_BLQ;
 const needLink = t => t===TY_BLQ || t==='ty-corr';
 const needAtt = t => t===TY_BLQ;
 const STATUTS = ['À faire','En cours','Bloqué','Terminé','Abandonné'];
-const STAT_TK = ['Ouvert','En cours','En attente éditeur','Clos'];  /* « Résolu » fusionné avec « Clos » en 2.1.0 */
+const STAT_TK = ['Ouvert','En cours','En attente éditeur','En attente client','Clos'];  /* « Résolu » fusionné avec « Clos » en 2.1.0 */
 const CRIT = ['Basse','Moyenne','Haute','Bloquante'];
 const L = n => ({id:uid(), nom:n});
 function blank(){
@@ -1379,7 +1379,7 @@ function pSaisie(m){
   $('fAtt').onchange = e=>f.attenteId = e.target.value;
   tkPicker($('fTk'), f.ticketIds, ()=>{}, ()=>SAI_ALL);
   $('fAll').onchange = e=>{ SAI_ALL = e.target.checked; chips(); };
-  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f)}, t=>{ f.ticketIds.push(t.id); }); };
+  $('fTkNew').onclick = ev=>{ ev.preventDefault(); refForm('tickets', null, {editeurId:edOfDraft(f), envId:f.envId||''}, t=>{ f.ticketIds.push(t.id); }); };
   $('fCom').oninput = e=>f.commentaire = e.target.value;
   $('fPrivOn').onchange = e=>{ $('fPrivW').style.display = e.target.checked ? '' : 'none'; $('fPrivH').style.display = e.target.checked ? 'none' : ''; if(e.target.checked) $('fPriv').focus(); };
   $('fPriv').oninput = e=>f.prive = e.target.value;
@@ -1638,9 +1638,9 @@ const RDEF = {
       ['Statut',x=>stB(x.statut)],['Échéance',x=>fr(x.echeance)],['Heures',x=>hdec(minOf(e=>res(e).sj===x)),'n']],
     used:x=>D.entrees.some(e=>e.ref==='S:'+x.id)},
   tickets:{t:'Tickets', one:'ticket', icon:'ticket', arr:()=>D.tickets, key:'num', fields:[
-    ['num','Numéro','text',1],['titre','Titre','text',1],['editeurId','Éditeur','editeur'],['ouvert','Date d\'ouverture','date'],['criticite','Criticité','sel:CRIT'],
+    ['num','Numéro','text',1],['titre','Titre','text',1],['editeurId','Éditeur','editeur'],['envId','Environnement','list:envs'],['ouvert','Date d\'ouverture','date'],['criticite','Criticité','sel:CRIT'],
     ['lien','Lien','text',0,'https://…'],['statut','Statut','sel:STAT_TK'],['clos','Date de clôture','date'],['description','Description','textarea'],['echanges','Échanges','echanges']],
-    cols:[['N°',x=>'<b style="white-space:nowrap">'+tkIc(x)+' '+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('editeurs',x.editeurId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
+    cols:[['N°',x=>'<b style="white-space:nowrap">'+tkIc(x)+' '+esc(x.num)+'</b>'],['Titre',x=>esc(x.titre)],['Éditeur',x=>esc(lname('editeurs',x.editeurId))],['Environnement',x=>esc(lname('envs',x.envId))],['Criticité',x=>critB(x.criticite)],['Ouvert',x=>fr(x.ouvert)],
       ['Statut',x=>'<span class="b '+(tkDone(x)?'tkc':'q')+'">'+esc(tkDone(x)?'Clos':x.statut||'Ouvert')+'</span>'],['Délai',x=>x.ouvert?Math.round(((x.clos?pd(x.clos):pd(today()))-pd(x.ouvert))/864e5)+' j':'','n'],
       ['Échanges',x=>x.echanges.length ? x.echanges.length+' · dernier '+fr(x.echanges.map(y=>y.date).sort().pop()) : ''],
       ['Lien',x=>/^https?:\/\//i.test(x.lien||'') ? '<a href="'+esc(x.lien)+'" target="_blank" rel="noopener noreferrer" data-stop>'+ic('link')+'</a>' : esc(x.lien||'')],
@@ -1812,7 +1812,7 @@ function pRef(m){
     editeurs:()=>D.entrees.some(e=>(e.intervIds||[]).includes(id)||e.attenteId===id)||D.copils.some(c=>(c.intervIds||[]).includes(id))||D.tickets.some(t=>t.editeurId===id),
     types:()=>id===TY_BLQ||id===TY_DEF||D.entrees.some(e=>e.type===id),
     modes:()=>D.entrees.some(e=>e.modeId===id),
-    envs:()=>D.entrees.some(e=>e.envId===id)})[k]();
+    envs:()=>D.entrees.some(e=>e.envId===id)||D.tickets.some(t=>t.envId===id)})[k]();
   m.querySelectorAll('[data-add]').forEach(i=>i.onkeydown = e=>{ if(e.key!=='Enter') return; const v = i.value.trim(), k = i.dataset.add; if(!v) return;
     if(D.listes[k].some(x=>norm(x.nom)===norm(v))){ toast('Cette valeur existe déjà.', true); return; }
     D.listes[k].push(k==='themes' ? Object.assign(L(v),{projets:[]}) : L(v)); touch(); go('ref'); setTimeout(()=>{ const n = document.querySelector('[data-add="'+k+'"]'); if(n) n.focus(); },30); });
