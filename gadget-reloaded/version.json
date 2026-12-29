@@ -1,5 +1,5 @@
 {
-    "version":  "0.3.0",
-    "sha256":  "0aa0e79c867b04419654bf16adaca2839d717779d75abdaf6e7da779722037f6",
-    "notes":  "- Trois nouveaux gadgets, à activer dans Paramètres ou par le menu « Gadgets » : horloge (à aiguilles ou numérique), calendrier (numéros de semaine, jours fériés) et raccourcis (applications, dossiers, liens à glisser dessus).\n- Chaque gadget a sa position, sa taille, son verrouillage, son opacité et ses couleurs.\n- Numérotation bêta : la version 1.2 devient la 0.2."
+    "version":  "0.4.0",
+    "sha256":  "49609876a915db6c48884859c43fe99a3c9e73dccd13542995cfdea0e343ee53",
+    "notes":  "- Horloge : huit cadrans au choix (classique, minimaliste, romaine, gare, anneaux, numérique, volets, segments).\n- Raccourcis : plusieurs cadres possibles, chacun avec son nom, sa position et ses couleurs. Un raccourci Windows déposé garde toute sa configuration ; les applications du Microsoft Store et la Corbeille sont acceptées.\n- Apparence : copier celle d\u0027un élément vers un autre, ou les lier pour qu\u0027ils restent identiques (clic droit › Apparence, ou Paramètres).\n- Photos : la transparence de la photo se règle séparément de celle du cadre, pour chaque profil.\n- Menu : « Masquer ce gadget » masque seulement le gadget cliqué.\n- Paramètres : les transparences sont mieux nommées ; la liste des dossiers est repliée au-delà de 5.\n- Correction : les vignettes de skins montraient la photo d\u0027un autre profil ou une photo précédente."
 }
