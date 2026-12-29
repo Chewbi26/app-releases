@@ -1,5 +1,5 @@
 {
-    "version":  "0.7.2",
-    "sha256":  "8c1ed61fab9c9e435280eec9f74c9dba7d0d39093c2dc453ae810c35f3a8bb5b",
-    "notes":  "- Paramètres : les raccourcis clavier sont placés sous les mises à jour."
+    "version":  "0.7.3",
+    "sha256":  "5711861220d77540b4a3f8580eedcdfce91eb92be671442dfb81b8d59272eb4b",
+    "notes":  "- Installeur : nettoyage interne, sans changement dans l\u0027application."
 }
