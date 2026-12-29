@@ -1,0 +1,5 @@
+{
+    "version":  "0.3.0",
+    "sha256":  "0aa0e79c867b04419654bf16adaca2839d717779d75abdaf6e7da779722037f6",
+    "notes":  "- Trois nouveaux gadgets, à activer dans Paramètres ou par le menu « Gadgets » : horloge (à aiguilles ou numérique), calendrier (numéros de semaine, jours fériés) et raccourcis (applications, dossiers, liens à glisser dessus).\n- Chaque gadget a sa position, sa taille, son verrouillage, son opacité et ses couleurs.\n- Numérotation bêta : la version 1.2 devient la 0.2."
+}
