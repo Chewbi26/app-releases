@@ -1,5 +1,5 @@
 {
-    "version":  "0.6.0",
-    "sha256":  "2937cb4d2fad261cd4bda62e8d49e00219cce239900f7bbba2cb8271a4b4b45b",
-    "notes":  "- Menus du clic droit réduits à l\u0027essentiel. Les autres fonctions s\u0027ajoutent une par une dans Paramètres › Menus du clic droit.\n- Nouvelle fonction à ajouter au menu : « Masquer les gadgets pendant » 10 secondes, 1 minute... Les durées proposées sont réglables.\n- Diaporama : la durée d\u0027affichage de chaque photo se saisit librement, de 2 secondes à 24 heures.\n- Tous les skins sont personnalisables, chacun avec ses propres réglages : couleur, épaisseur et transparence du cadre, arrondi, ombre, selon ce que permet le skin.\n- « Cadre noir » devient « Double cadre » : couleur et épaisseur réglables pour le cadre de couleur comme pour le cadre blanc.\n- « Cadre bois » entièrement redessiné, en cinq teintes."
+    "version":  "0.7.0",
+    "sha256":  "cb58c4f5f9308cf2f9c38d2ea96ba541c577421d78818b4eb677c26a3a112cff",
+    "notes":  "- Raccourcis clavier, actifs depuis n\u0027importe quelle application. Le premier, tout en haut des paramètres, masque ou réaffiche tous les gadgets.\n- Autres actions possibles au clavier : masquer pendant un moment, photo suivante ou précédente, pause, premier plan, verrouillage, ouverture des paramètres."
 }
