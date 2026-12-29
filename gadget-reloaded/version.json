@@ -1,5 +1,5 @@
 {
-    "version":  "0.7.3",
-    "sha256":  "5711861220d77540b4a3f8580eedcdfce91eb92be671442dfb81b8d59272eb4b",
-    "notes":  "- Installeur : nettoyage interne, sans changement dans l\u0027application."
+    "version":  "0.7.4",
+    "sha256":  "0bd676f5d0f4d6c5806f160f7afefa5a525421e7c401ec706eeae54edde249e1",
+    "notes":  "- Quitter depuis l\u0027icône près de l\u0027heure ferme l\u0027application sans demander de confirmation. La question reste posée depuis le menu d\u0027un gadget."
 }
