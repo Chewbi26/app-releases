@@ -1,5 +1,5 @@
 {
-    "version":  "0.4.3",
-    "sha256":  "dedf26806b64ffe8b4dc3e73009a76851006b26bc0d614d7f8569aa07e6c0492",
-    "notes":  "- Photos : la transparence se règle par profil. Par défaut, un profil reprend celle du premier de la liste."
+    "version":  "0.5.0",
+    "sha256":  "1078b4a85f52f4513137a4109050b4abcef5944cfb6484e2b73034ceef5caa95",
+    "notes":  "- Photos : plusieurs cadres peuvent être affichés en même temps, chacun avec son profil, sa position et sa taille (Paramètres › Photos, ou clic droit › Nouveau cadre photo).\n- Photos : « Remplir le cadre » devient « Photo et cadre », avec trois choix : la photo remplit le cadre, la photo entière tient dans le cadre (fond transparent ou de la couleur voulue), ou le cadre s\u0027adapte à la photo à partir d\u0027un point d\u0027ancrage.\n- Photos : alignement horizontal et vertical de la photo dans le cadre ; au recadrage, il choisit la partie conservée.\n- Photos et raccourcis : le titre du cadre peut être affiché, avec sa police, sa taille, le gras et l\u0027italique.\n- Polices : la police, la taille, le gras et l\u0027italique se règlent pour la date de l\u0027horloge, le calendrier, les noms des raccourcis et la légende des photos.\n- Déplacement : le cadre visible se colle exactement aux bords de l\u0027écran (et non plus son ombre), et s\u0027aligne sur les bords des autres gadgets. L\u0027aimantation agit aussi au redimensionnement.\n- Raccourcis : dans les paramètres, le cadre et ses raccourcis sont réglés l\u0027un sous l\u0027autre.\n- Menu : « Quitter » précise qu\u0027il ferme tous les gadgets et demande une confirmation."
 }
