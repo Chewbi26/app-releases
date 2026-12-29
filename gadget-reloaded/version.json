@@ -1,5 +1,5 @@
 {
-    "version":  "0.7.0",
-    "sha256":  "cb58c4f5f9308cf2f9c38d2ea96ba541c577421d78818b4eb677c26a3a112cff",
-    "notes":  "- Raccourcis clavier, actifs depuis n\u0027importe quelle application. Le premier, tout en haut des paramètres, masque ou réaffiche tous les gadgets.\n- Autres actions possibles au clavier : masquer pendant un moment, photo suivante ou précédente, pause, premier plan, verrouillage, ouverture des paramètres."
+    "version":  "0.7.2",
+    "sha256":  "8c1ed61fab9c9e435280eec9f74c9dba7d0d39093c2dc453ae810c35f3a8bb5b",
+    "notes":  "- Paramètres : les raccourcis clavier sont placés sous les mises à jour."
 }
