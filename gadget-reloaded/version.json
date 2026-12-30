@@ -1,5 +1,5 @@
 {
-    "version":  "0.8.0",
-    "sha256":  "502e9d189e38f26fb2fd8766b9a85bcf28ea78cd5d4cc7ba8ccdc1a6cb8f3ade",
-    "notes":  "- Rotation réglable du cadre photo, jusqu\u0027à 20° vers la gauche ou vers la droite, pour tous les skins sauf Cercle. Le Polaroid garde sa légère inclinaison d\u0027origine.\n- Correction : l\u0027ombre d\u0027un cadre incliné était coupée quand le cadre s\u0027adapte à la photo."
+    "version":  "0.8.1",
+    "sha256":  "968381999cae3ae496e58bf6b1e68f67c50802388ae66ccdab8774afdf2987c3",
+    "notes":  "- Raccourcis : glisser une icône hors de son cadre la retire ; la lâcher sur un autre cadre de raccourcis l\u0027y déplace. Une étiquette l\u0027annonce avant de lâcher, et Échap annule."
 }
