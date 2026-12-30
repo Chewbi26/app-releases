@@ -1,5 +1,5 @@
 {
-    "version":  "0.7.4",
-    "sha256":  "0bd676f5d0f4d6c5806f160f7afefa5a525421e7c401ec706eeae54edde249e1",
-    "notes":  "- Quitter depuis l\u0027icône près de l\u0027heure ferme l\u0027application sans demander de confirmation. La question reste posée depuis le menu d\u0027un gadget."
+    "version":  "0.8.0",
+    "sha256":  "502e9d189e38f26fb2fd8766b9a85bcf28ea78cd5d4cc7ba8ccdc1a6cb8f3ade",
+    "notes":  "- Rotation réglable du cadre photo, jusqu\u0027à 20° vers la gauche ou vers la droite, pour tous les skins sauf Cercle. Le Polaroid garde sa légère inclinaison d\u0027origine.\n- Correction : l\u0027ombre d\u0027un cadre incliné était coupée quand le cadre s\u0027adapte à la photo."
 }
