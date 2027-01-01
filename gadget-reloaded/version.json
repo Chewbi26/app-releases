@@ -1,5 +1,5 @@
 {
-    "version":  "0.8.4",
-    "sha256":  "d1fc8887b37c7beddf9af5f4cc1971ec2011df031fe137cbf7840cdbf977c561",
-    "notes":  "- Raccourcis : « + Application Windows » (page Raccourcis des paramètres) et « Ajouter une application… » (menu du clic droit, à activer dans Paramètres › Menus du clic droit) ouvrent la liste des applications installées, Store et Windows compris (Calculatrice, Capture d\u0027écran...), avec une recherche."
+    "version":  "0.8.5",
+    "sha256":  "0b41ed618c65a8f6fcd7d275fff205a37b3204593d3950d8dd133fdab1d0c02e",
+    "notes":  "- Raccourcis : une seule fenêtre « Ajouter un raccourci », depuis le bouton « + Ajouter un raccourci » de la page Raccourcis ou le clic droit d\u0027un cadre. Elle liste les applications installées (Store et Windows compris, Calculatrice, Capture d\u0027écran...) avec une recherche ; une adresse web collée dans le même champ devient une ligne à ajouter ; « Fichier… » et « Dossier… » ouvrent les sélecteurs habituels.\n- Clic droit d\u0027un cadre de raccourcis : « Ajouter un raccourci… » est activé par défaut, aussi sur les postes déjà installés (une seule fois ; il peut être désactivé ensuite dans Paramètres › Menus du clic droit).\n- Page Photos : la couleur du cadre et du cadre intérieur utilise le même sélecteur que la carte Apparence (échantillon et code) ; « Affiché dans » devient « Afficher dans le cadre ».\n- Raccourcis : le champ du nom de chaque raccourci est plus large.\n- Paramètres › Menus du clic droit : « Sur l\u0027horloge » et « Sur les raccourcis » sont deux groupes distincts."
 }
