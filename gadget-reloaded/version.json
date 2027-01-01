@@ -1,5 +1,5 @@
 {
-    "version":  "0.8.7",
-    "sha256":  "6dce6068c1291d53d237e60580fc8b149a3045b2952b83ce87666c9d1beac436",
-    "notes":  "- Raccourcis : pour une application du Store dont Windows ne fournit que la page blanche, le logo est maintenant lu d\u0027abord dans le paquet de l\u0027application. Les autres tailles demandées à Windows ne sont gardées que si elles montrent un vrai logo en couleur (la 0.8.6 pouvait afficher une minuscule page blanche dans un cadre)."
+    "version":  "0.8.8",
+    "sha256":  "a5e992c47b41331aa936f4aacc6179af1d8c16430887a2f392887e4de578e2c8",
+    "notes":  "- Raccourcis : correction du calcul qui reconnaît la page blanche de Windows (les pixels semi-transparents étaient mal lus, donc la page passait pour un vrai logo). Les applications du Store dont Windows ne donne que cette page (Spotify, Netflix, WhatsApp, Prime Video, CANAL+...) reçoivent leur logo lu dans le paquet de l\u0027application."
 }
